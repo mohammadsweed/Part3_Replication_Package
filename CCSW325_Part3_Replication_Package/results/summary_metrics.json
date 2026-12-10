@@ -1,0 +1,122 @@
+{
+  "dataset_size": 60,
+  "total_generated": 180,
+  "method_summary": {
+    "B1_Signature": {
+      "bleu4": 10.07,
+      "rouge_l": 17.39,
+      "meteor": 23.13,
+      "cosine_sim": 28.6,
+      "pep257_score": 3.88
+    },
+    "B2_IR_Retrieval": {
+      "bleu4": 4.93,
+      "rouge_l": 7.45,
+      "meteor": 9.48,
+      "cosine_sim": 5.17,
+      "pep257_score": 2.7
+    },
+    "B3_AST_Structured": {
+      "bleu4": 9.23,
+      "rouge_l": 15.64,
+      "meteor": 22.86,
+      "cosine_sim": 25.77,
+      "pep257_score": 5.0
+    }
+  },
+  "b3_by_tier": {
+    "Short": {
+      "bleu4": 11.7,
+      "rouge_l": 18.73,
+      "meteor": 25.74,
+      "cosine_sim": 29.63,
+      "pep257_score": 5.0
+    },
+    "Medium": {
+      "bleu4": 7.13,
+      "rouge_l": 11.96,
+      "meteor": 19.74,
+      "cosine_sim": 20.87,
+      "pep257_score": 5.0
+    },
+    "Complex": {
+      "bleu4": 8.87,
+      "rouge_l": 16.24,
+      "meteor": 23.1,
+      "cosine_sim": 26.81,
+      "pep257_score": 5.0
+    }
+  },
+  "wilcoxon_tests": {
+    "bleu4": {
+      "B3_vs_B1_p": 0.24777,
+      "B3_vs_B2_p": 0.0002
+    },
+    "rouge_l": {
+      "B3_vs_B1_p": 1e-05,
+      "B3_vs_B2_p": 0.00013
+    },
+    "meteor": {
+      "B3_vs_B1_p": 0.00395,
+      "B3_vs_B2_p": 1e-05
+    },
+    "cosine_sim": {
+      "B3_vs_B1_p": 0.00016,
+      "B3_vs_B2_p": 0.0
+    },
+    "pep257_score": {
+      "B3_vs_B1_p": 0.0,
+      "B3_vs_B2_p": 0.0
+    }
+  },
+  "spearman_corr": {
+    "bleu4": {
+      "bleu4": 1.0,
+      "rouge_l": 0.86,
+      "meteor": 0.771,
+      "cosine_sim": 0.782,
+      "pep257_score": 0.341,
+      "loc": -0.127
+    },
+    "rouge_l": {
+      "bleu4": 0.86,
+      "rouge_l": 1.0,
+      "meteor": 0.874,
+      "cosine_sim": 0.872,
+      "pep257_score": 0.343,
+      "loc": -0.116
+    },
+    "meteor": {
+      "bleu4": 0.771,
+      "rouge_l": 0.874,
+      "meteor": 1.0,
+      "cosine_sim": 0.804,
+      "pep257_score": 0.409,
+      "loc": -0.121
+    },
+    "cosine_sim": {
+      "bleu4": 0.782,
+      "rouge_l": 0.872,
+      "meteor": 0.804,
+      "cosine_sim": 1.0,
+      "pep257_score": 0.467,
+      "loc": -0.12
+    },
+    "pep257_score": {
+      "bleu4": 0.341,
+      "rouge_l": 0.343,
+      "meteor": 0.409,
+      "cosine_sim": 0.467,
+      "pep257_score": 1.0,
+      "loc": -0.019
+    },
+    "loc": {
+      "bleu4": -0.127,
+      "rouge_l": -0.116,
+      "meteor": -0.121,
+      "cosine_sim": -0.12,
+      "pep257_score": -0.019,
+      "loc": 1.0
+    }
+  }
+}

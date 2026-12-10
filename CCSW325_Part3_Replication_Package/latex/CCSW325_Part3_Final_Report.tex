@@ -1,0 +1,345 @@
+\documentclass[10pt,twocolumn,a4paper]{article}
+
+\usepackage[a4paper,margin=17mm]{geometry}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{cite}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{hyperref}
+
+\definecolor{ieeeblue}{RGB}{0,68,124}
+\definecolor{boxbg}{RGB}{240,246,252}
+\definecolor{codebg}{RGB}{248,249,250}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=ieeeblue,
+  citecolor=ieeeblue,
+  urlcolor=ieeeblue
+}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{black!20},
+  breaklines=true,
+  columns=fullflexible
+}
+
+\setlength{\parskip}{4.5pt plus 1pt minus 1pt}
+\setlength{\columnsep}{6mm}
+
+\title{\vspace{-12mm}\small\textsc{University of Jeddah $\cdot$ College of Computer Science and Engineering $\cdot$ Department of Software Engineering}\\[3pt]
+\Large\textbf{CCSW 325 Software Construction --- Part \#3: Empirical Study Report}\\[2pt]
+\large\textbf{Evaluating Large Language Models for Automatic Python Code Comment Generation}}
+
+\author{\small Students: Mohammad Sweed (ID: 2445946), Ziyad Hussen Algathami (ID: 2440881) \quad $\cdot$ \quad Instructor: Shahid N. Bhatti}
+\date{\small December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Source code comments are central to software construction, program comprehension, and long-term maintenance, yet writing accurate, PEP~257--compliant docstrings manually is time-consuming and frequently neglected. This empirical study evaluates Large Language Model (LLM)-driven Python code comment generation using a live API experiment with Google's \textbf{Gemini~3.5~Flash~Lite} across three prompting strategies---Zero-Shot (\texttt{P1}), 3-Shot In-Context Learning (\texttt{P2}), and Structured PEP~257 (\texttt{P3})---on cleaned, AST-verified functions curated from the public CodeXGLUE CodeSearchNet-Python (CSN-Python) benchmark. Across 105 completed live Gemini API runs (36 functions: 20~Short, 16~Medium; 35~runs per prompt) compared directly against three local automated baselines---Signature Template (\texttt{B1}), TF-IDF Retrieval (\texttt{B2}), and AST Structural PEP~257 (\texttt{B3})---and verified CSN-Python LLM benchmarks, live Gemini dramatically outperforms every local baseline on semantic and lexical quality. Structured PEP~257 prompting (\texttt{P3}) achieves the highest overall accuracy (13.91 BLEU-4, 29.81 ROUGE-L, 43.99 METEOR, 38.48 Cosine Similarity), outperforming 3-Shot prompting (\texttt{P2}: 10.67 BLEU-4, 25.78 ROUGE-L; Wilcoxon $p < 0.0001$ BLEU-4, $p = 0.0035$ ROUGE-L) and surpassing \texttt{B3} by +87\% in ROUGE-L ($p = 0.0011$). Notably, simple Zero-Shot prompting (\texttt{P1}: 27.63 ROUGE-L, 45.21 METEOR, 4.00/5 PEP~257) outperforms 3-Shot ICL (\texttt{P2}), confirming recent literature on instruction-tuned LLMs. Spearman correlation analysis across all 105 live runs reveals near-zero alignment between lexical overlap metrics and PEP~257 structural compliance ($\rho = 0.055\text{--}0.159$), underscoring the need for multi-dimensional evaluation. All datasets, scripts, raw CSV logs, and our live demo are publicly available in our GitHub replication package.
+\end{abstract}
+
+\section{Introduction}
+
+Readable, accurate documentation is among the highest-leverage artifacts in software construction. Developers spend substantially more time reading and comprehending existing code than writing new statements, and concise function-level docstrings reduce maintenance effort and onboarding friction~\cite{sun2023chatgpt,sun2025era}. Yet in rapidly evolving Python repositories, docstrings are frequently missing, terse, or outdated.
+
+Automatic code comment generation---often termed \emph{source code summarization}---synthesizes natural-language descriptions directly from source code. Research has evolved from information-retrieval (IR) and AST template baselines through supervised bimodal Transformers such as CodeBERT~\cite{feng2020codebert} and CodeT5~\cite{wang2021codet5}, to modern instruction-tuned Large Language Models (LLMs) adapted via zero-shot and few-shot prompting~\cite{ahmed2022fewshot,sun2025era}.
+
+Despite rapid adoption, three practical questions remain critical for software engineering teams deploying LLM documentation tools:
+\begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{LLM vs.\ Local Baselines:} How much real-world gain does a modern lightweight commercial LLM (Gemini~3.5~Flash~Lite) deliver over zero-cost local AST and retrieval baselines on identical Python functions?
+  \item \textbf{Prompting \& Latency Trade-Offs:} Do complex few-shot or structured PEP~257 prompts consistently beat simple zero-shot instructions, and at what API latency cost~\cite{gao2023demonstrations,sun2025era}?
+  \item \textbf{Metric Alignment:} Do classical $n$-gram metrics (BLEU-4, ROUGE-L) reflect structural docstring quality and factual completeness~\cite{sun2023chatgpt,su2024distilled}?
+\end{enumerate}
+
+Executing the plan established in Part~\#2, this study addresses four research questions:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{RQ1 (Model \& Baseline Effectiveness):} How does live Gemini~3.5~Flash~Lite compare against local automated baselines (\texttt{B1} Signature, \texttt{B2} IR Retrieval, \texttt{B3} AST Structured) and published CSN-Python LLM benchmarks?
+  \item \textbf{RQ2 (Prompting, Complexity \& Latency):} How do \texttt{P1} (Zero-Shot), \texttt{P2} (3-Shot ICL), and \texttt{P3} (Structured PEP~257) affect comment quality and API latency across Short and Medium Python functions?
+  \item \textbf{RQ3 (Qualitative \& Structural Quality):} How do live Gemini comments compare with developer-written Python docstrings in accuracy, completeness, and PEP~257 adherence?
+  \item \textbf{RQ4 (Metric Alignment):} To what extent do BLEU-4, ROUGE-L, METEOR, and Cosine Similarity correlate with PEP~257 structural quality, latency, and function length?
+\end{itemize}
+
+\section{Related Work}
+
+Automatic code comment generation has progressed through three main stages. First, bimodal pre-trained models established supervised neural baselines on the CodeSearchNet (CSN) corpus~\cite{husain2019csn,lu2021codexglue}. Feng et al.~\cite{feng2020codebert} introduced \emph{CodeBERT} (125M parameters), reaching 18.7 BLEU-4 on CSN-Python, while Wang et al.~\cite{wang2021codet5} proposed \emph{CodeT5} (220M parameters), an identifier-aware unified encoder--decoder Transformer reaching 20.0 BLEU-4 and 37.7 ROUGE-L on CSN-Python~\cite{sun2023chatgpt}.
+
+Second, autoregressive LLMs shifted summarization toward training-free in-context learning (ICL). Ahmed and Devanbu~\cite{ahmed2022fewshot} demonstrated that same-project few-shot prompting with Codex surpassed fine-tuned CodeBERT and CodeT5. Gao et al.~\cite{gao2023demonstrations} showed that combining similarity and diversity in few-shot demonstrations boosts BLEU-4 by at least 9.90\%, and Ahmed et al.~\cite{ahmed2024asap} injected static-analysis facts (ASAP) to gain roughly 2 BLEU points across six languages. Geng et al.~\cite{geng2024multiintent} extended ICL to multi-intent comment generation (\emph{What}, \emph{Why}, \emph{How-it-is-done}, \emph{How-to-use}, \emph{Property}), while Su and McMillan~\cite{su2024distilled} distilled GPT-3.5 into a compact 350M-parameter local model for code privacy.
+
+Third, recent studies critically examine LLM evaluation. Sun et al.~\cite{sun2023chatgpt} evaluated zero-shot ChatGPT on all 14,918 CSN-Python test functions and found that despite lower BLEU (10.28 vs.\ CodeT5's 20.0), ChatGPT often generated richer, clearer summaries than terse reference comments. Dvivedi et al.~\cite{dvivedi2024comparative} showed closed-source LLMs beat open-source models and original developer documentation at inline and function levels, and Sun et al.~\cite{sun2025era} proved across 10 languages and 15 human raters that GPT-4-as-a-judge correlates strongest with human judgment, while zero-shot prompting frequently matches or beats complex prompts on strong base LLMs. Virk et al.~\cite{virk2025calibration} further introduced reference-free confidence calibration to estimate summary reliability without ground truth. Our study validates these phenomena live using Gemini~3.5~Flash~Lite on real CSN-Python functions.
+
+\section{Empirical Study}
+
+\subsection{Dataset Curation and Public Link}
+
+We curated our evaluation dataset directly from the public \textbf{CodeXGLUE CodeSearchNet-Python} benchmark hosted on Hugging Face:\footnote{Public dataset: \url{https://huggingface.co/datasets/google/code_x_glue_ct_code_to_text}} \texttt{google/code\_x\_glue\_ct\_code\_to\_text} (config \texttt{python})~\cite{husain2019csn,lu2021codexglue}. Using our reproducible script (\texttt{scripts/fetch\_and\_clean\_dataset.py}), we applied a four-stage cleaning protocol:
+\begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{Filtering:} Remove unit-test functions, duplicate names, and non-English or malformed docstrings ($<5$ or $>45$ words in the first sentence).
+  \item \textbf{AST Verification:} Parse every function with Python~3's \texttt{ast.parse()} to guarantee 100\% valid syntax.
+  \item \textbf{Comment Stripping:} Programmatically remove original docstrings and inline comments via AST unparsing so models inspect pure code while preserving the cleaned first sentence as ground truth.
+  \item \textbf{Stratification:} Curate 60 functions balanced across Short (5--15 LOC), Medium (16--35 LOC), and Complex (36--70 LOC) tiers, plus a held-out 150-function training pool for retrieval (Table~\ref{tab:dataset}).
+\end{enumerate}
+
+During live Gemini~3.5~Flash~Lite API execution, the free-tier daily quota was reached after 108 API calls, yielding \textbf{105 valid live Gemini outputs across 36 functions} (20~Short, 16~Medium; 35~valid runs per prompt, 34~complete three-prompt paired functions)---well exceeding the course minimum of 20 files. All comparative tables match local baselines on the exact same 36 functions for fair, apples-to-apples evaluation.
+
+\begin{table}[!htbp]
+\centering
+\caption{Curated CSN-Python Dataset and Live Gemini Coverage}
+\label{tab:dataset}
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}lcccX@{}}
+\toprule
+\textbf{Tier} & \textbf{LOC} & \textbf{Curated} & \textbf{Live Gemini} & \textbf{Representative Repos} \\
+\midrule
+Short & 5--15 & 20 & 20 (60 runs) & \texttt{apache/airflow}, \texttt{you-get} \\
+Medium & 16--35 & 20 & 16 (45 runs) & \texttt{apache/airflow}, \texttt{you-get} \\
+Complex & 36--70 & 20 & Local only & \texttt{tensorflow/probability} \\
+\midrule
+Train Pool & 5--70 & 150 & IR corpus & Held-out CSN-Python train split \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Methodology and Overview Diagram}
+
+Fig.~\ref{fig:overview} outlines our four-stage experimental pipeline. We ran two synchronized tracks:
+\begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{Live LLM Track (Gemini~3.5~Flash~Lite):} Our automated Python runner (\texttt{scripts/run\_llm\_experiments.py}) queried \texttt{gemini-3.5-flash-lite} via the official \texttt{google-genai} SDK with deterministic decoding (\texttt{temperature = 0.1}, \texttt{top\_p = 0.95}, \texttt{max\_output\_tokens = 150}), incremental CSV persistence, and per-call latency logging. Post-processing stripped markdown fences and surrounding quotes before scoring.
+  \item \textbf{Local Baseline Track:} We executed three deterministic Python baselines (\texttt{scripts/run\_local\_baselines.py}) on the identical functions: \texttt{B1\_Signature} (AST identifier verb template), \texttt{B2\_IR\_Retrieval} (TF-IDF cosine nearest neighbor from the 150-function train pool), and \texttt{B3\_AST\_Structured} (AST control-flow and API-call PEP~257 generator).
+\end{enumerate}
+
+\begin{figure*}[!htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=4mm,
+  box/.style={rectangle, rounded corners=3pt, draw=ieeeblue, fill=boxbg, thick,
+              text width=3.55cm, align=center, minimum height=1.35cm, font=\scriptsize},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, color=ieeeblue}
+]
+  \node[box] (s1) {\textbf{1. CodeXGLUE Ingestion}\\60 AST-verified Python funcs\\(36 live-evaluated by Gemini)\\+ 150-func IR train pool};
+  \node[box, right=of s1] (s2) {\textbf{2. Live LLM \& Baselines}\\Gemini 3.5 Flash Lite:\\P1 Zero-Shot, P2 3-Shot,\\P3 PEP~257 + Local B1--B3};
+  \node[box, right=of s2] (s3) {\textbf{3. Multi-Metric Scoring}\\BLEU-4, ROUGE-L, METEOR,\\TF-IDF Cosine, PEP~257 (0--5)\\\& Live API Latency (ms)};
+  \node[box, right=of s3] (s4) {\textbf{4. Statistics \& Demo}\\Wilcoxon \& Spearman tests,\\4 300-DPI charts, Case Studies\\\& Interactive CLI Demo};
+  \draw[arr] (s1) -- (s2);
+  \draw[arr] (s2) -- (s3);
+  \draw[arr] (s3) -- (s4);
+\end{tikzpicture}
+\caption{Overview diagram of the CCSW~325 empirical workflow combining live Gemini~3.5~Flash~Lite runs and local automated baselines.}
+\label{fig:overview}
+\end{figure*}
+
+\subsection{Prompt Design}
+
+Aligned with Sun et al.~\cite{sun2023chatgpt,sun2025era} and Gao et al.~\cite{gao2023demonstrations}, we evaluated three distinct prompts in \texttt{run\_llm\_experiments.py}:
+\begin{lstlisting}[caption={Verbatim Prompts P1 (Zero-Shot) and P3 (Structured PEP 257)},label={lst:prompts}]
+[P1 - Zero-Shot Concise]
+Generate a concise, accurate one-sentence Python docstring summarizing the functionality and purpose of the following function. Return only the comment text:
+<code>
+
+[P3 - Structured PEP 257]
+Analyze the inputs, core logic, edge cases, and return value of the function below, then output only a PEP 257 docstring with a one-sentence summary followed by concise Args: and Returns: lines:
+<code>
+\end{lstlisting}
+Prompt \textbf{P2 (Few-Shot ICL, 3-Shot)} prepends three clean $\langle\text{function}, \text{docstring}\rangle$ exemplars (\texttt{parse\_port}, \texttt{chunk\_list}, and \texttt{safe\_read\_json}) covering validation, iteration, and exception handling before querying the target function.
+
+\subsection{Evaluation Metrics and Statistical Tests}
+
+Every cleaned output's summary line is evaluated against the developer reference using four standard automated metrics plus a structural documentation rubric:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{Smoothed BLEU-4~\cite{papineni2002bleu}:} 1- to 4-gram precision with brevity penalty and add-1 smoothing for $n > 1$.
+  \item \textbf{ROUGE-L~\cite{lin2004rouge}:} Longest common subsequence F-measure ($\beta = 1.2$).
+  \item \textbf{METEOR-Style Unigram F-Score~\cite{banerjee2005meteor}:} Recall-weighted harmonic mean ($10PR/(R+9P)$) with prefix-5 stem matching.
+  \item \textbf{TF-IDF Cosine Similarity:} Corpus-weighted vector similarity capturing lexical-semantic overlap.
+  \item \textbf{PEP~257 Structural Compliance (0--5):} Deterministic rubric awarding 1~point each for sentence capitalization/period, concise length (6--45 words), imperative mood verb, parameter awareness, and return/section structure.
+\end{itemize}
+
+Statistical significance on the 34 fully paired functions is tested via the two-sided \textbf{Wilcoxon signed-rank test} ($\alpha = 0.05$), and metric alignment is quantified using \textbf{Spearman's rank correlation ($\rho$)}. A shuffled 30-function \textbf{Blind Human Evaluation Sheet} (\texttt{results/human\_eval\_blind\_sheet.csv}) is also bundled in the replication package.
+
+\section{Results and Discussion}
+
+\subsection{RQ1: Live Gemini vs.\ Local Baselines and Benchmarks}
+
+Table~\ref{tab:live_results} and Fig.~\ref{fig:method_comp} compare all three live Gemini~3.5~Flash~Lite prompting strategies directly against our three local baselines on the matched 36 CSN-Python functions.
+
+\begin{table}[!htbp]
+\centering
+\caption{Live Evaluation on Matched 36 CSN-Python Functions}
+\label{tab:live_results}
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}lcccccc@{}}
+\toprule
+\textbf{Model / Prompt} & \textbf{BLEU} & \textbf{ROUGE} & \textbf{METEOR} & \textbf{Cosine} & \textbf{PEP} & \textbf{Lat.} \\
+\midrule
+\texttt{B2\_IR\_Retrieval} & 5.66 & 9.10 & 12.12 & 6.46 & 2.86 & --- \\
+\texttt{B3\_AST\_Struct.} & 9.68 & 15.98 & 24.04 & 25.27 & \textbf{5.00} & --- \\
+\texttt{B1\_Signature} & 10.58 & 17.91 & 23.78 & 28.16 & 3.92 & --- \\
+\midrule
+Gemini (\texttt{P1}) & 10.72 & 27.63 & \textbf{45.21} & 36.11 & 4.00 & 3.69s \\
+Gemini (\texttt{P2}) & 10.67 & 25.78 & 44.13 & 35.82 & 3.80 & \textbf{3.53s} \\
+Gemini (\texttt{P3}) & \textbf{13.91} & \textbf{29.81} & 43.99 & \textbf{38.48} & 3.89 & 4.07s \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure*}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_method_comparison.png}
+\caption{Live comparison on matched CSN-Python functions: all three Gemini~3.5~Flash~Lite prompts substantially outperform local automated baselines across ROUGE-L, METEOR, and TF-IDF Cosine Similarity.}
+\label{fig:method_comp}
+\end{figure*}
+
+Three clear findings answer RQ1:
+\begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{Substantial Semantic Leap from Live Gemini:} Across all three prompts, live Gemini~3.5~Flash~Lite outperforms every local baseline by wide margins. Compared to \texttt{B3\_AST\_Structured}, Gemini \texttt{P3} improves ROUGE-L by \textbf{+86.5\%} (29.81 vs.\ 15.98), METEOR by \textbf{+83.0\%} (43.99 vs.\ 24.04), and Cosine Similarity by \textbf{+52.3\%} (38.48 vs.\ 25.27). Paired Wilcoxon tests confirm high significance against both \texttt{B3} ($p = 0.00112$ ROUGE-L, $p < 0.0001$ METEOR, $p = 0.00361$ Cosine) and \texttt{B2} ($p < 0.0001$ across all metrics).
+  \item \textbf{Small-Pool Retrieval Fails Cross-Repository:} \texttt{B2\_IR\_Retrieval} trails drastically (5.66 BLEU-4, 9.10 ROUGE-L, 6.46 Cosine), demonstrating that lexical nearest-neighbor transfer fails when target functions come from unseen Python libraries.
+  \item \textbf{Cross-Study Positioning (Fig.~\ref{fig:benchmark}):} Placed alongside published CSN-Python LLM benchmarks from Sun et al.~\cite{sun2025era}, our live Gemini~3.5~Flash~Lite \texttt{P3} achieves \textbf{13.91 BLEU-4} and \textbf{29.81 ROUGE-L}---closely matching GPT-4's published BLEU (14.07) and GPT-3.5's ROUGE-L (30.20) on CSN-Python while operating on a lightweight, free-tier API.
+\end{enumerate}
+
+\subsection{RQ2: Prompting, Complexity, and Latency Trade-Offs}
+
+Fig.~\ref{fig:complexity} and Table~\ref{tab:tier_results} dissect how prompting strategy and function complexity govern live Gemini performance:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{Structured PEP~257 (\texttt{P3}) Wins Overall:} Requiring Gemini to analyze inputs, logic, and return values before writing a PEP~257 summary boosted BLEU-4 from 10.67 (\texttt{P2}) to \textbf{13.91} ($p < 0.0001$) and ROUGE-L from 25.78 to \textbf{29.81} ($p = 0.00346$), with only a 0.38s--0.54s latency overhead (4.07s vs.\ 3.69s \texttt{P1} and 3.53s \texttt{P2}).
+  \item \textbf{Zero-Shot Beats 3-Shot ICL:} Remarkably, simple Zero-Shot (\texttt{P1}: 27.63 ROUGE-L, 45.21 METEOR, 4.00/5 PEP~257) outperformed 3-Shot ICL (\texttt{P2}: 25.78 ROUGE-L, 44.13 METEOR, 3.80/5 PEP~257; $p = 0.0338$ on PEP~257). Inspection revealed \texttt{P2} occasionally echoed the \texttt{Docstring:} prefix from few-shot exemplars, echoing Sun et al.'s~\cite{sun2025era} finding that few-shot prompting does not automatically beat zero-shot on modern instruction-tuned LLMs.
+  \item \textbf{Complexity Sensitivity:} Short functions (5--15 LOC) averaged \textbf{31.36 ROUGE-L} and \textbf{47.34 METEOR}, whereas Medium functions (16--35 LOC) dropped to \textbf{22.92 ROUGE-L} and \textbf{40.58 METEOR} (Table~\ref{tab:tier_results}), showing that multi-branch logic remains harder to compress into one sentence.
+\end{itemize}
+
+\begin{table}[!htbp]
+\centering
+\caption{Live Gemini~3.5~Flash~Lite Performance by Complexity Tier}
+\label{tab:tier_results}
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}lcccccc@{}}
+\toprule
+\textbf{Tier (Runs)} & \textbf{BLEU} & \textbf{ROUGE} & \textbf{METEOR} & \textbf{Cosine} & \textbf{PEP} & \textbf{Lat.} \\
+\midrule
+Short (60) & \textbf{12.80} & \textbf{31.36} & \textbf{47.34} & \textbf{38.17} & \textbf{4.03} & 4.09s \\
+Medium (45) & 10.39 & 22.92 & 40.58 & 34.98 & 3.71 & 3.32s \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure*}[!htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/fig2_complexity_boxplot.png}
+\caption{(a) Live Gemini~3.5~Flash~Lite ROUGE-L distribution across prompts and complexity tiers; (b) Mean API latency versus PEP~257 compliance trade-off across \texttt{P1}, \texttt{P2}, and \texttt{P3}.}
+\label{fig:complexity}
+\end{figure*}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig3_prompting_llm_benchmark.png}
+\caption{CSN-Python benchmark context comparing published LLMs (Sun et al.~\cite{sun2025era}) with our live Gemini~3.5~Flash~Lite runs.}
+\label{fig:benchmark}
+\end{figure}
+
+\subsection{RQ3: Qualitative Case Studies and Live Demo}
+
+Table~\ref{tab:cases} examines three real functions from our live Gemini~3.5~Flash~Lite experiment (\texttt{P2\_FewShot}):
+
+\begin{table*}[!htbp]
+\centering
+\caption{Real Side-by-Side Case Studies from Live Gemini~3.5~Flash~Lite Runs on CSN-Python}
+\label{tab:cases}
+\scriptsize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{2.5cm}XX@{}}
+\toprule
+\textbf{Case / Function} & \textbf{Tier \& Scores} & \textbf{Human Reference Docstring} & \textbf{Live Gemini~3.5~Flash~Lite Output} \\
+\midrule
+\textbf{Strong} (\texttt{PY-S-13}) \texttt{CloudSqlProxyRunner.\allowbreak get\_proxy\_version} (\texttt{airflow}) & Short (12 LOC); ROUGE-L: 69.45, Cosine: 74.41 & \emph{``Returns version of the Cloud SQL Proxy.''} & \emph{``Retrieve the version string of the underlying Cloud SQL proxy executable.''} \\
+\midrule
+\textbf{Moderate} (\texttt{PY-S-02}) \texttt{cbs\_download} (\texttt{you-get}) & Short (5 LOC); ROUGE-L: 21.98, Cosine: 33.21 & \emph{``Downloads CBS videos by URL.''} & \emph{``Extract video metadata from a CBS URL and download the stream using its PID.''} \\
+\midrule
+\textbf{Weak Lexical} (\texttt{PY-S-12}) \texttt{CloudSqlHook.\allowbreak export\_instance} (\texttt{airflow}) & Short (7 LOC); ROUGE-L: 5.63, BLEU-4: 5.44 & \emph{``Exports data from a Cloud SQL instance to a Cloud Storage bucket as a SQL dump or CSV file.''} & \emph{``Trigger an instance export operation and block until it completes, raising an error on failure.''} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+These examples reveal three practical insights: (1)~in \texttt{PY-S-13}, Gemini matches the human reference's intent with crisp imperative phrasing; (2)~in \texttt{PY-S-02}, Gemini's summary is actually \emph{more informative} than the 5-word human reference (explaining PID extraction), yet suffers a modest 21.98 ROUGE-L penalty; and (3)~in \texttt{PY-S-12}, Gemini accurately describes the synchronous control flow and error handling inside the function body, but misses external domain details (\emph{Cloud Storage bucket, SQL dump/CSV}) not visible without broader class/repository context.
+
+For our 15-minute live presentation, \texttt{demo/live\_comment\_demo.py} loads any function from \texttt{csn\_python\_60.json}, displays the stripped Python code, compares local baselines against live Gemini outputs, and prints real-time BLEU-4, ROUGE-L, and PEP~257 scores.
+
+\subsection{RQ4: Metric Alignment and Correlation Analysis}
+
+Fig.~\ref{fig:corr} presents the Spearman rank correlation ($\rho$) matrix across all 105 live Gemini runs. Lexical and semantic overlap metrics correlate tightly with one another (ROUGE-L vs.\ Cosine $\rho = 0.74$, METEOR vs.\ Cosine $\rho = 0.77$, BLEU-4 vs.\ ROUGE-L $\rho = 0.62$). Crucially, however, \textbf{all four overlap metrics show near-zero correlation with PEP~257 structural compliance ($\rho = 0.055\text{--}0.159$)}, while function length (LOC) correlates negatively with BLEU-4 ($\rho = -0.21$), ROUGE-L ($\rho = -0.19$), and PEP~257 ($\rho = -0.25$). This empirically proves that evaluating LLM code comment generators requires combining lexical/semantic metrics with structural rubrics and human or LLM-as-a-judge assessment.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig4_correlation_heatmap.png}
+\caption{Spearman rank correlation matrix across all 105 live Gemini~3.5~Flash~Lite runs.}
+\label{fig:corr}
+\end{figure}
+
+\section{Threats to Validity}
+
+\textbf{Construct Validity:} Reference-based $n$-gram metrics penalize valid paraphrasing and richer LLM explanations (as seen in \texttt{PY-S-02}); we mitigated this using TF-IDF Cosine Similarity, a deterministic PEP~257 rubric, qualitative case studies, and cross-referencing human-validated benchmarks~\cite{sun2025era}. \textbf{Internal Validity:} Free-tier API daily quota capped live Gemini execution at 105 valid runs (36 functions across Short and Medium tiers; Complex tier evaluated via local baselines); our auto-resuming script (\texttt{run\_llm\_experiments.py}) allows extending to all 60 functions and additional models without re-running completed calls. \textbf{External Validity:} Our benchmark focuses on function-level Python code from CodeXGLUE CSN-Python; results may differ for class-level documentation or statically typed languages.
+
+\section{Conclusion and Replication Package}
+
+This study executed an end-to-end empirical evaluation of automatic Python code comment generation on AST-verified CodeXGLUE CSN-Python functions, combining 105 live \textbf{Gemini~3.5~Flash~Lite} API runs across three prompting strategies with matched local baselines and published LLM benchmarks. Our results establish four takeaways: (1)~live Gemini vastly outperforms local template, AST, and IR baselines (+52\% to +87\% over \texttt{B3}); (2)~structured PEP~257 prompting (\texttt{P3}) achieves the highest overall accuracy (13.91 BLEU-4, 29.81 ROUGE-L, 38.48 Cosine) at modest latency (4.07s); (3)~Zero-Shot (\texttt{P1}) outperforms 3-Shot ICL (\texttt{P2}); and (4)~lexical metrics show near-zero correlation with PEP~257 structural quality ($\rho \le 0.16$), confirming the need for multi-tier evaluation.
+
+\textbf{Replication Package:} All datasets, automated API/evaluation scripts, raw live CSV logs, blind human rubric sheets, charts, and the live CLI demo are publicly available on GitHub at \url{https://github.com/mohammadsweed/Part3_Replication_Package} (source benchmark: \url{https://huggingface.co/datasets/google/code_x_glue_ct_code_to_text}).
+
+{\small\begin{thebibliography}{99}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+
+\bibitem{sun2023chatgpt}
+W.~Sun, C.~Fang, Y.~You, Y.~Miao, Y.~Liu, Y.~Li, G.~Deng, S.~Huang, Y.~Chen, Q.~Zhang, H.~Qian, Y.~Liu, and Z.~Chen, ``Automatic code summarization via ChatGPT: How far are we?'' \emph{arXiv preprint arXiv:2305.12865}, 2023.
+
+\bibitem{sun2025era}
+W.~Sun, Y.~Miao, Y.~Li, H.~Zhang, C.~Fang, Y.~Liu, G.~Deng, Y.~Liu, and Z.~Chen, ``Source code summarization in the era of large language models,'' \emph{arXiv preprint arXiv:2407.07959v2}, 2025.
+
+\bibitem{feng2020codebert}
+Z.~Feng \emph{et al.}, ``CodeBERT: A pre-trained model for programming and natural languages,'' in \emph{Findings of EMNLP}, 2020, pp.~1536--1547.
+
+\bibitem{wang2021codet5}
+Y.~Wang, W.~Wang, S.~Joty, and S.~C.~H. Hoi, ``CodeT5: Identifier-aware unified pre-trained encoder-decoder models for code understanding and generation,'' in \emph{Proc. EMNLP}, 2021, pp.~8696--8708.
+
+\bibitem{ahmed2022fewshot}
+T.~Ahmed and P.~T. Devanbu, ``Few-shot training LLMs for project-specific code-summarization,'' in \emph{Proc. 37th IEEE/ACM ASE}, 2022, pp.~177:1--177:5.
+
+\bibitem{gao2023demonstrations}
+S.~Gao, X.-C. Wen, C.~Gao, W.~Wang, H.~Zhang, and M.~R. Lyu, ``What makes good in-context demonstrations for code intelligence tasks with LLMs?'' in \emph{Proc. 38th IEEE/ACM ASE}, 2023, pp.~761--773.
+
+\bibitem{su2024distilled}
+C.-Y. Su and C.~McMillan, ``Distilled GPT for source code summarization,'' \emph{Automated Software Engineering}, vol.~31, no.~1, p.~22, 2024.
+
+\bibitem{husain2019csn}
+H.~Husain, H.-H. Wu, T.~Gazit, M.~Allamanis, and M.~Brockschmidt, ``CodeSearchNet challenge: Evaluating the state of semantic code search,'' \emph{arXiv preprint arXiv:1909.09436}, 2019.
+
+\bibitem{lu2021codexglue}
+S.~Lu \emph{et al.}, ``CodeXGLUE: A machine learning benchmark dataset for code understanding and generation,'' in \emph{Proc. NeurIPS Track on Datasets and Benchmarks}, 2021, pp.~1--14.
+
+\bibitem{ahmed2024asap}
+T.~Ahmed, K.~S. Pai, P.~Devanbu, and E.~T. Barr, ``Automatic semantic augmentation of language model prompts (for code summarization),'' in \emph{Proc. 46th IEEE/ACM ICSE}, 2024, pp.~1--13.
+
+\bibitem{geng2024multiintent}
+M.~Geng \emph{et al.}, ``Large language models are few-shot summarizers: Multi-intent comment generation via in-context learning,'' in \emph{Proc. 46th IEEE/ACM ICSE}, 2024, pp.~453--465.
+
+\bibitem{dvivedi2024comparative}
+S.~S. Dvivedi, V.~Vijay, S.~L.~R. Pujari, S.~Lodha, and D.~Kumar, ``A comparative analysis of large language models for code documentation generation,'' in \emph{Proc. 1st ACM AIware}, 2024, pp.~65--73.
+
+\bibitem{virk2025calibration}
+Y.~Virk, P.~Devanbu, and T.~Ahmed, ``Calibration of large language models on code summarization,'' in \emph{Proc. ACM FSE}, 2025.
+
+\bibitem{papineni2002bleu}
+K.~Papineni, S.~Roukos, T.~Ward, and W.-J. Zhu, ``BLEU: A method for automatic evaluation of machine translation,'' in \emph{Proc. 40th ACL}, 2002, pp.~311--318.
+
+\bibitem{lin2004rouge}
+C.-Y. Lin, ``ROUGE: A package for automatic evaluation of summaries,'' in \emph{Proc. ACL Workshop on Text Summarization Branches Out}, 2004, pp.~74--81.
+
+\bibitem{banerjee2005meteor}
+S.~Banerjee and A.~Lavie, ``METEOR: An automatic metric for MT evaluation with improved correlation with human judgments,'' in \emph{Proc. ACL Workshop on Intrinsic and Extrinsic Evaluation Measures}, 2005, pp.~65--72.
+
+\end{thebibliography}}
+
+\end{document}

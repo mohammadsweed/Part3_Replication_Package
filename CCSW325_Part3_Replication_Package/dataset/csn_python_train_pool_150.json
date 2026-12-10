@@ -1,0 +1,752 @@
+[
+  {
+    "func_name": "AbstractElement.settext",
+    "code_without_comments": "def settext(self, text, cls='current'):\n    self.replace(TextContent, value=text, cls=cls)",
+    "reference_summary": "Set the text for this element."
+  },
+  {
+    "func_name": "AbstractElement.setdocument",
+    "code_without_comments": "def setdocument(self, doc):\n    assert isinstance(doc, Document)\n    if not self.doc:\n        self.doc = doc\n        if self.id:\n            if self.id in doc:\n                raise DuplicateIDError(self.id)\n            else:\n                self.doc.index[id] = self\n    for e in self:\n        if isinstance(e, AbstractElement):\n            e.setdocument(doc)",
+    "reference_summary": "Associate a document with this element."
+  },
+  {
+    "func_name": "AbstractElement.addable",
+    "code_without_comments": "def addable(Class, parent, set=None, raiseexceptions=True):\n    if not parent.__class__.accepts(Class, raiseexceptions, parent):\n        return False\n    if Class.OCCURRENCES > 0:\n        count = parent.count(Class, None, True, [True, AbstractStructureElement])\n        if count >= Class.OCCURRENCES:\n            if raiseexceptions:\n                if parent.id:\n                    extra = ' (id=' + parent.id + ')'\n                else:\n                    extra = ''\n                raise DuplicateAnnotationError('Unable to add another object of type ' + Class.__name__ + ' to ' + parent.__class__.__name__ + ' ' + extra + '. There are already ' + str(count) + ' instances of this class, which is the maximum.')\n            else:\n                return False\n    if Class.OCCURRENCES_PER_SET > 0 and set and Class.REQUIRED_ATTRIBS and (Attrib.CLASS in Class.REQUIRED_ATTRIBS):\n        count = parent.count(Class, set, True, [True, AbstractStructureElement])\n        if count >= Class.OCCURRENCES_PER_SET:\n            if raiseexceptions:\n                if parent.id:\n                    extra = ' (id=' + parent.id + ')'\n                else:\n                    extra = ''\n                raise DuplicateAnnotationError('Unable to add another object of set ' + set + ' and type ' + Class.__name__ + ' to ' + parent.__class__.__name__ + ' ' + extra + '. There are already ' + str(count) + ' instances of this class, which is the maximum for the set.')\n            else:\n                return False\n    return True",
+    "reference_summary": "Tests whether a new element of this class can be added to the parent."
+  },
+  {
+    "func_name": "AbstractElement.postappend",
+    "code_without_comments": "def postappend(self):\n    if not self.doc and self.parent.doc:\n        self.setdocument(self.parent.doc)\n    if self.doc and self.doc.deepvalidation:\n        self.deepvalidation()",
+    "reference_summary": "This method will be called after an element is added to another and does some checks."
+  },
+  {
+    "func_name": "AbstractElement.updatetext",
+    "code_without_comments": "def updatetext(self):\n    if self.TEXTCONTAINER:\n        s = ''\n        for child in self:\n            if isinstance(child, AbstractElement):\n                child.updatetext()\n                s += child.text()\n            elif isstring(child):\n                s += child\n        self.data = [s]",
+    "reference_summary": "Recompute textual value based on the text content of the children."
+  },
+  {
+    "func_name": "AbstractElement.ancestors",
+    "code_without_comments": "def ancestors(self, Class=None):\n    e = self\n    while e:\n        if e.parent:\n            e = e.parent\n            if not Class or isinstance(e, Class):\n                yield e\n            elif isinstance(Class, tuple):\n                for C in Class:\n                    if isinstance(e, C):\n                        yield e\n        else:\n            break",
+    "reference_summary": "Generator yielding all ancestors of this element, effectively back-tracing its path to the root element."
+  },
+  {
+    "func_name": "AbstractElement.ancestor",
+    "code_without_comments": "def ancestor(self, *Classes):\n    for e in self.ancestors(tuple(Classes)):\n        return e\n    raise NoSuchAnnotation",
+    "reference_summary": "Find the most immediate ancestor of the specified type, multiple classes may be specified."
+  },
+  {
+    "func_name": "AbstractElement.json",
+    "code_without_comments": "def json(self, attribs=None, recurse=True, ignorelist=False):\n    jsonnode = {}\n    jsonnode['type'] = self.XMLTAG\n    if self.id:\n        jsonnode['id'] = self.id\n    if self.set:\n        jsonnode['set'] = self.set\n    if self.cls:\n        jsonnode['class'] = self.cls\n    if self.annotator:\n        jsonnode['annotator'] = self.annotator\n    if self.annotatortype:\n        if self.annotatortype == AnnotatorType.AUTO:\n            jsonnode['annotatortype'] = 'auto'\n        elif self.annotatortype == AnnotatorType.MANUAL:\n            jsonnode['annotatortype'] = 'manual'\n    if self.confidence is not None:\n        jsonnode['confidence'] = self.confidence\n    if self.n:\n        jsonnode['n'] = self.n\n    if self.auth:\n        jsonnode['auth'] = self.auth\n    if self.datetime:\n        jsonnode['datetime'] = self.datetime.strftime('%Y-%m-%dT%H:%M:%S')\n    if recurse:\n        jsonnode['children'] = []\n        if self.TEXTCONTAINER:\n            jsonnode['text'] = self.text()\n        if self.PHONCONTAINER:\n            jsonnode['phon'] = self.phon()\n        for child in self:\n            if self.TEXTCONTAINER and isstring(child):\n                jsonnode['children'].append(child)\n            elif not self.PHONCONTAINER:\n                ignore = False\n                if ignorelist:\n                    for e in ignorelist:\n                        if isinstance(child, e):\n                            ignore = True\n                            break\n                if not ignore:\n                    jsonnode['children'].append(child.json(attribs, recurse, ignorelist))\n    if attribs:\n        for attrib in attribs:\n            jsonnode[attrib] = attribs\n    return jsonnode",
+    "reference_summary": "Serialises the FoLiA element and all its contents to a Python dictionary suitable for serialisation to JSON."
+  },
+  {
+    "func_name": "AbstractElement.xmlstring",
+    "code_without_comments": "def xmlstring(self, pretty_print=False):\n    s = ElementTree.tostring(self.xml(), xml_declaration=False, pretty_print=pretty_print, encoding='utf-8')\n    if sys.version < '3':\n        if isinstance(s, str):\n            s = unicode(s, 'utf-8')\n    elif isinstance(s, bytes):\n        s = str(s, 'utf-8')\n    s = s.replace('ns0:', '')\n    s = s.replace(':ns0', '')\n    return s",
+    "reference_summary": "Serialises this FoLiA element and all its contents to XML."
+  },
+  {
+    "func_name": "AbstractElement.select",
+    "code_without_comments": "def select(self, Class, set=None, recursive=True, ignore=True, node=None):\n    if not node:\n        node = self\n    for e in self.data:\n        if not self.TEXTCONTAINER and (not self.PHONCONTAINER) or isinstance(e, AbstractElement):\n            if ignore is True:\n                try:\n                    if not e.auth:\n                        continue\n                except AttributeError:\n                    pass\n            elif ignore:\n                doignore = False\n                for c in ignore:\n                    if c is True:\n                        try:\n                            if not e.auth:\n                                doignore = True\n                                break\n                        except AttributeError:\n                            pass\n                    elif c == e.__class__ or issubclass(e.__class__, c):\n                        doignore = True\n                        break\n                if doignore:\n                    continue\n            if isinstance(e, Class):\n                if not set is None:\n                    try:\n                        if e.set != set:\n                            continue\n                    except AttributeError:\n                        continue\n                yield e\n            if recursive:\n                for e2 in e.select(Class, set, recursive, ignore, e):\n                    if not set is None:\n                        try:\n                            if e2.set != set:\n                                continue\n                        except AttributeError:\n                            continue\n                    yield e2",
+    "reference_summary": "Select child elements of the specified class."
+  },
+  {
+    "func_name": "AbstractElement.getmetadata",
+    "code_without_comments": "def getmetadata(self, key=None):\n    if self.metadata:\n        d = self.doc.submetadata[self.metadata]\n    elif self.parent:\n        d = self.parent.getmetadata()\n    elif self.doc:\n        d = self.doc.metadata\n    else:\n        return None\n    if key:\n        return d[key]\n    else:\n        return d",
+    "reference_summary": "Get the metadata that applies to this element, automatically inherited from parent elements"
+  },
+  {
+    "func_name": "AbstractElement.getindex",
+    "code_without_comments": "def getindex(self, child, recursive=True, ignore=True):\n    for i, c in enumerate(self.data):\n        if c is child:\n            return i\n    if recursive:\n        for i, c in enumerate(self.data):\n            if ignore is True:\n                try:\n                    if not c.auth:\n                        continue\n                except AttributeError:\n                    pass\n            elif ignore:\n                doignore = False\n                for e in ignore:\n                    if e is True:\n                        try:\n                            if not c.auth:\n                                doignore = True\n                                break\n                        except AttributeError:\n                            pass\n                    elif e == c.__class__ or issubclass(c.__class__, e):\n                        doignore = True\n                        break\n                if doignore:\n                    continue\n            if isinstance(c, AbstractElement):\n                j = c.getindex(child, recursive)\n                if j != -1:\n                    return i\n    return -1",
+    "reference_summary": "Get the index at which an element occurs, recursive by default!"
+  },
+  {
+    "func_name": "AbstractElement.precedes",
+    "code_without_comments": "def precedes(self, other):\n    try:\n        ancestor = next(commonancestors(AbstractElement, self, other))\n    except StopIteration:\n        raise Exception('Elements share no common ancestor')\n\n    def callback(e):\n        if e is self:\n            return True\n        elif e is other:\n            return False\n        return None\n    result = ancestor.depthfirstsearch(callback)\n    if result is None:\n        raise Exception(\"Unable to find relation between elements! (shouldn't happen)\")\n    return result",
+    "reference_summary": "Returns a boolean indicating whether this element precedes the other element"
+  },
+  {
+    "func_name": "AbstractElement.depthfirstsearch",
+    "code_without_comments": "def depthfirstsearch(self, function):\n    result = function(self)\n    if result is not None:\n        return result\n    for e in self:\n        result = e.depthfirstsearch(function)\n        if result is not None:\n            return result\n    return None",
+    "reference_summary": "Generic depth first search algorithm using a callback function, continues as long as the callback function returns None"
+  },
+  {
+    "func_name": "AbstractElement.next",
+    "code_without_comments": "def next(self, Class=True, scope=True, reverse=False):\n    if Class is True:\n        Class = self.__class__\n    if scope is True:\n        scope = STRUCTURESCOPE\n    structural = Class is not None and issubclass(Class, AbstractStructureElement)\n    if reverse:\n        order = reversed\n        descendindex = -1\n    else:\n        order = lambda x: x\n        descendindex = 0\n    child = self\n    parent = self.parent\n    while parent:\n        if len(parent) > 1:\n            returnnext = False\n            for e in order(parent):\n                if e is child:\n                    returnnext = True\n                elif returnnext and e.auth and (not isinstance(e, AbstractAnnotationLayer)) and (not structural or (structural and (not isinstance(e, (AbstractTokenAnnotation, TextContent))))):\n                    if structural and isinstance(e, Correction):\n                        if not list(e.select(AbstractStructureElement)):\n                            continue\n                    if Class is None or (isinstance(Class, tuple) and any((isinstance(e, C) for C in Class))) or isinstance(e, Class):\n                        return e\n                    else:\n                        while e.data:\n                            e = e.data[descendindex]\n                            if not isinstance(e, AbstractElement):\n                                return None\n                            if e.auth and (not isinstance(e, AbstractAnnotationLayer)):\n                                if Class is None or (isinstance(Class, tuple) and any((isinstance(e, C) for C in Class))) or isinstance(e, Class):\n                                    return e\n                                else:\n                                    continue\n                    return None\n        child = parent\n        if scope is not None and child.__class__ in scope:\n            break\n        parent = parent.parent\n    return None",
+    "reference_summary": "Returns the next element, if it is of the specified type and if it does not cross the boundary of the defined scope."
+  },
+  {
+    "func_name": "AbstractElement.previous",
+    "code_without_comments": "def previous(self, Class=True, scope=True):\n    return self.next(Class, scope, True)",
+    "reference_summary": "Returns the previous element, if it is of the specified type and if it does not cross the boundary of the defined scope."
+  },
+  {
+    "func_name": "AllowTokenAnnotation.hasannotation",
+    "code_without_comments": "def hasannotation(self, Class, set=None):\n    return sum((1 for _ in self.select(Class, set, True, default_ignore_annotations)))",
+    "reference_summary": "Returns an integer indicating whether such as annotation exists, and if so, how many."
+  },
+  {
+    "func_name": "AllowTokenAnnotation.annotation",
+    "code_without_comments": "def annotation(self, type, set=None):\n    \"\"\"Will return a **single** annotation (even if there are multiple). Raises a ``NoSuchAnnotation`` exception if none was found\"\"\"\n    for e in self.select(type, set, True, default_ignore_annotations):\n        return e\n    raise NoSuchAnnotation()",
+    "reference_summary": "Obtain a single annotation element."
+  },
+  {
+    "func_name": "AbstractStructureElement.hasannotationlayer",
+    "code_without_comments": "def hasannotationlayer(self, annotationtype=None, set=None):\n    l = self.layers(annotationtype, set)\n    return len(l) > 0",
+    "reference_summary": "Does the specified annotation layer exist?"
+  },
+  {
+    "func_name": "TextContent.getreference",
+    "code_without_comments": "def getreference(self, validate=True):\n    if self.offset is None:\n        return None\n    if self.ref:\n        ref = self.doc[self.ref]\n    else:\n        ref = self.finddefaultreference()\n    if not ref:\n        raise UnresolvableTextContent('Default reference for textcontent not found!')\n    elif not ref.hastext(self.cls):\n        raise UnresolvableTextContent('Reference (ID ' + str(ref.id) + ') has no such text (class=' + self.cls + ')')\n    elif validate and self.text() != ref.textcontent(self.cls).text()[self.offset:self.offset + len(self.data[0])]:\n        raise UnresolvableTextContent('Reference (ID ' + str(ref.id) + ', class=' + self.cls + ') found but no text match at specified offset (' + str(self.offset) + \")! Expected '\" + self.text() + \"', got '\" + ref.textcontent(self.cls).text()[self.offset:self.offset + len(self.data[0])] + \"'\")\n    else:\n        return ref",
+    "reference_summary": "Returns and validates the Text Content's reference."
+  },
+  {
+    "func_name": "PhonContent.getreference",
+    "code_without_comments": "def getreference(self, validate=True):\n    if self.offset is None:\n        return None\n    if self.ref:\n        ref = self.doc[self.ref]\n    else:\n        ref = self.finddefaultreference()\n    if not ref:\n        raise UnresolvableTextContent('Default reference for phonetic content not found!')\n    elif not ref.hasphon(self.cls):\n        raise UnresolvableTextContent('Reference has no such phonetic content (class=' + self.cls + ')')\n    elif validate and self.phon() != ref.textcontent(self.cls).phon()[self.offset:self.offset + len(self.data[0])]:\n        raise UnresolvableTextContent('Reference (class=' + self.cls + ') found but no phonetic match at specified offset (' + str(self.offset) + \")! Expected '\" + self.text() + \"', got '\" + ref.textcontent(self.cls).text()[self.offset:self.offset + len(self.data[0])] + \"'\")\n    else:\n        return ref",
+    "reference_summary": "Return and validate the Phonetic Content's reference."
+  },
+  {
+    "func_name": "Word.findspans",
+    "code_without_comments": "def findspans(self, type, set=None):\n    if issubclass(type, AbstractAnnotationLayer):\n        layerclass = type\n    else:\n        layerclass = ANNOTATIONTYPE2LAYERCLASS[type.ANNOTATIONTYPE]\n    e = self\n    while True:\n        if not e.parent:\n            break\n        e = e.parent\n        for layer in e.select(layerclass, set, False):\n            if type is layerclass:\n                for e2 in layer.select(AbstractSpanAnnotation, set, True, (True, Word, Morpheme)):\n                    if not isinstance(e2, AbstractSpanRole) and self in e2.wrefs():\n                        yield e2\n            else:\n                for e2 in layer.select(type, set, True, (True, Word, Morpheme)):\n                    if not isinstance(e2, AbstractSpanRole) and self in e2.wrefs():\n                        yield e2",
+    "reference_summary": "Yields span annotation elements of the specified type that include this word."
+  },
+  {
+    "func_name": "AbstractSpanAnnotation.setspan",
+    "code_without_comments": "def setspan(self, *args):\n    self.data = []\n    for child in args:\n        self.append(child)",
+    "reference_summary": "Sets the span of the span element anew, erases all data inside."
+  },
+  {
+    "func_name": "AbstractSpanAnnotation.wrefs",
+    "code_without_comments": "def wrefs(self, index=None, recurse=True):\n    targets = []\n    self._helper_wrefs(targets, recurse)\n    if index is None:\n        return targets\n    else:\n        return targets[index]",
+    "reference_summary": "Returns a list of word references, these can be Words but also Morphemes or Phonemes."
+  },
+  {
+    "func_name": "AbstractSpanAnnotation.copychildren",
+    "code_without_comments": "def copychildren(self, newdoc=None, idsuffix=''):\n    if idsuffix is True:\n        idsuffix = '.copy.' + '%08x' % random.getrandbits(32)\n    for c in self:\n        if isinstance(c, Word):\n            yield WordReference(newdoc, id=c.id)\n        else:\n            yield c.copy(newdoc, idsuffix)",
+    "reference_summary": "Generator creating a deep copy of the children of this element."
+  },
+  {
+    "func_name": "AbstractAnnotationLayer.alternatives",
+    "code_without_comments": "def alternatives(self, Class=None, set=None):\n    for e in self.select(AlternativeLayers, None, True, ['Original', 'Suggestion']):\n        if Class is None:\n            yield e\n        elif len(e) >= 1:\n            for e2 in e:\n                try:\n                    if isinstance(e2, Class):\n                        try:\n                            if set is None or e2.set == set:\n                                yield e\n                                break\n                        except AttributeError:\n                            continue\n                except AttributeError:\n                    continue",
+    "reference_summary": "Generator over alternatives, either all or only of a specific annotation type, and possibly restrained also by set."
+  },
+  {
+    "func_name": "AbstractAnnotationLayer.findspan",
+    "code_without_comments": "def findspan(self, *words):\n    for span in self.select(AbstractSpanAnnotation, None, True):\n        if tuple(span.wrefs()) == words:\n            return span\n    raise NoSuchAnnotation",
+    "reference_summary": "Returns the span element which spans over the specified words or morphemes."
+  },
+  {
+    "func_name": "Correction.hasnew",
+    "code_without_comments": "def hasnew(self, allowempty=False):\n    for e in self.select(New, None, False, False):\n        if not allowempty and len(e) == 0:\n            continue\n        return True\n    return False",
+    "reference_summary": "Does the correction define new corrected annotations?"
+  },
+  {
+    "func_name": "Correction.hasoriginal",
+    "code_without_comments": "def hasoriginal(self, allowempty=False):\n    for e in self.select(Original, None, False, False):\n        if not allowempty and len(e) == 0:\n            continue\n        return True\n    return False",
+    "reference_summary": "Does the correction record the old annotations prior to correction?"
+  },
+  {
+    "func_name": "Correction.hassuggestions",
+    "code_without_comments": "def hassuggestions(self, allowempty=False):\n    for e in self.select(Suggestion, None, False, False):\n        if not allowempty and len(e) == 0:\n            continue\n        return True\n    return False",
+    "reference_summary": "Does the correction propose suggestions for correction?"
+  },
+  {
+    "func_name": "Correction.new",
+    "code_without_comments": "def new(self, index=None):\n    if index is None:\n        try:\n            return next(self.select(New, None, False))\n        except StopIteration:\n            raise NoSuchAnnotation\n    else:\n        for e in self.select(New, None, False):\n            return e[index]\n        raise NoSuchAnnotation",
+    "reference_summary": "Get the new corrected annotation."
+  },
+  {
+    "func_name": "Correction.original",
+    "code_without_comments": "def original(self, index=None):\n    if index is None:\n        try:\n            return next(self.select(Original, None, False, False))\n        except StopIteration:\n            raise NoSuchAnnotation\n    else:\n        for e in self.select(Original, None, False, False):\n            return e[index]\n        raise NoSuchAnnotation",
+    "reference_summary": "Get the old annotation prior to correction."
+  },
+  {
+    "func_name": "Morpheme.findspans",
+    "code_without_comments": "def findspans(self, type, set=None):\n    if issubclass(type, AbstractAnnotationLayer):\n        layerclass = type\n    else:\n        layerclass = ANNOTATIONTYPE2LAYERCLASS[type.ANNOTATIONTYPE]\n    e = self\n    while True:\n        if not e.parent:\n            break\n        e = e.parent\n        for layer in e.select(layerclass, set, False):\n            for e2 in layer:\n                if isinstance(e2, AbstractSpanAnnotation):\n                    if self in e2.wrefs():\n                        yield e2",
+    "reference_summary": "Find span annotation of the specified type that include this word"
+  },
+  {
+    "func_name": "Pattern.resolve",
+    "code_without_comments": "def resolve(self, size, distribution):\n    if not self.variablesize():\n        raise Exception('Can only resize patterns with * wildcards')\n    nrofwildcards = 0\n    for x in self.sequence:\n        if x == '*':\n            nrofwildcards += 1\n    assert len(distribution) == nrofwildcards\n    wildcardnr = 0\n    newsequence = []\n    for x in self.sequence:\n        if x == '*':\n            newsequence += [True] * distribution[wildcardnr]\n            wildcardnr += 1\n        else:\n            newsequence.append(x)\n    d = {'matchannotation': self.matchannotation, 'matchannotationset': self.matchannotationset, 'casesensitive': self.casesensitive}\n    yield Pattern(*newsequence, **d)",
+    "reference_summary": "Resolve a variable sized pattern to all patterns of a certain fixed size"
+  },
+  {
+    "func_name": "Document.load",
+    "code_without_comments": "def load(self, filename):\n    self.tree = xmltreefromfile(filename)\n    self.parsexml(self.tree.getroot())\n    if self.mode != Mode.XPATH:\n        self.tree = None",
+    "reference_summary": "Load a FoLiA XML file."
+  },
+  {
+    "func_name": "Document.items",
+    "code_without_comments": "def items(self):\n    l = []\n    for e in self.data:\n        l += e.items()\n    return l",
+    "reference_summary": "Returns a depth-first flat list of all items in the document"
+  },
+  {
+    "func_name": "Document.save",
+    "code_without_comments": "def save(self, filename=None):\n    if not filename:\n        filename = self.filename\n    if not filename:\n        raise Exception('No filename specified')\n    if filename[-4:].lower() == '.bz2':\n        f = bz2.BZ2File(filename, 'wb')\n        f.write(self.xmlstring().encode('utf-8'))\n        f.close()\n    elif filename[-3:].lower() == '.gz':\n        f = gzip.GzipFile(filename, 'wb')\n        f.write(self.xmlstring().encode('utf-8'))\n        f.close()\n    else:\n        f = io.open(filename, 'w', encoding='utf-8')\n        f.write(self.xmlstring())\n        f.close()",
+    "reference_summary": "Save the document to file."
+  },
+  {
+    "func_name": "Document.xmldeclarations",
+    "code_without_comments": "def xmldeclarations(self):\n    l = []\n    E = ElementMaker(namespace='http://ilk.uvt.nl/folia', nsmap={None: 'http://ilk.uvt.nl/folia', 'xml': 'http://www.w3.org/XML/1998/namespace'})\n    for annotationtype, set in self.annotations:\n        label = None\n        for key, value in vars(AnnotationType).items():\n            if value == annotationtype:\n                label = key\n                break\n        if (annotationtype == AnnotationType.TEXT or annotationtype == AnnotationType.PHON) and set == 'undefined' and (len(self.annotationdefaults[annotationtype][set]) == 0):\n            continue\n        attribs = {}\n        if set and set != 'undefined':\n            attribs['{' + NSFOLIA + '}set'] = set\n        for key, value in self.annotationdefaults[annotationtype][set].items():\n            if key == 'annotatortype':\n                if value == AnnotatorType.MANUAL:\n                    attribs['{' + NSFOLIA + '}' + key] = 'manual'\n                elif value == AnnotatorType.AUTO:\n                    attribs['{' + NSFOLIA + '}' + key] = 'auto'\n            elif key == 'datetime':\n                attribs['{' + NSFOLIA + '}' + key] = value.strftime('%Y-%m-%dT%H:%M:%S')\n            elif value:\n                attribs['{' + NSFOLIA + '}' + key] = value\n        if label:\n            l.append(makeelement(E, '{' + NSFOLIA + '}' + label.lower() + '-annotation', **attribs))\n        else:\n            raise Exception('Invalid annotation type')\n    return l",
+    "reference_summary": "Internal method to generate XML nodes for all declarations"
+  },
+  {
+    "func_name": "Document.jsondeclarations",
+    "code_without_comments": "def jsondeclarations(self):\n    l = []\n    for annotationtype, set in self.annotations:\n        label = None\n        for key, value in vars(AnnotationType).items():\n            if value == annotationtype:\n                label = key\n                break\n        if (annotationtype == AnnotationType.TEXT or annotationtype == AnnotationType.PHON) and set == 'undefined' and (len(self.annotationdefaults[annotationtype][set]) == 0):\n            continue\n        jsonnode = {'annotationtype': label.lower()}\n        if set and set != 'undefined':\n            jsonnode['set'] = set\n        for key, value in self.annotationdefaults[annotationtype][set].items():\n            if key == 'annotatortype':\n                if value == AnnotatorType.MANUAL:\n                    jsonnode[key] = 'manual'\n                elif value == AnnotatorType.AUTO:\n                    jsonnode[key] = 'auto'\n            elif key == 'datetime':\n                jsonnode[key] = value.strftime('%Y-%m-%dT%H:%M:%S')\n            elif value:\n                jsonnode[key] = value\n        if label:\n            l.append(jsonnode)\n        else:\n            raise Exception('Invalid annotation type')\n    return l",
+    "reference_summary": "Return all declarations in a form ready to be serialised to JSON."
+  },
+  {
+    "func_name": "Document.xml",
+    "code_without_comments": "def xml(self):\n    self.pendingvalidation()\n    E = ElementMaker(namespace='http://ilk.uvt.nl/folia', nsmap={'xml': 'http://www.w3.org/XML/1998/namespace', 'xlink': 'http://www.w3.org/1999/xlink'})\n    attribs = {}\n    attribs['{http://www.w3.org/XML/1998/namespace}id'] = self.id\n    attribs['version'] = FOLIAVERSION\n    attribs['generator'] = 'pynlpl.formats.folia-v' + LIBVERSION\n    metadataattribs = {}\n    metadataattribs['{' + NSFOLIA + '}type'] = self.metadatatype\n    if isinstance(self.metadata, ExternalMetaData):\n        metadataattribs['{' + NSFOLIA + '}src'] = self.metadata.url\n    e = E.FoLiA(E.metadata(E.annotations(*self.xmldeclarations()), *self.xmlmetadata(), **metadataattribs), **attribs)\n    for text in self.data:\n        e.append(text.xml())\n    return e",
+    "reference_summary": "Serialise the document to XML."
+  },
+  {
+    "func_name": "Document.json",
+    "code_without_comments": "def json(self):\n    self.pendingvalidation()\n    jsondoc = {'id': self.id, 'children': [], 'declarations': self.jsondeclarations()}\n    if self.version:\n        jsondoc['version'] = self.version\n    else:\n        jsondoc['version'] = FOLIAVERSION\n    jsondoc['generator'] = 'pynlpl.formats.folia-v' + LIBVERSION\n    for text in self.data:\n        jsondoc['children'].append(text.json())\n    return jsondoc",
+    "reference_summary": "Serialise the document to a ``dict`` ready for serialisation to JSON."
+  },
+  {
+    "func_name": "Document.xmlmetadata",
+    "code_without_comments": "def xmlmetadata(self):\n    E = ElementMaker(namespace='http://ilk.uvt.nl/folia', nsmap={None: 'http://ilk.uvt.nl/folia', 'xml': 'http://www.w3.org/XML/1998/namespace'})\n    elements = []\n    if self.metadatatype == 'native':\n        if isinstance(self.metadata, NativeMetaData):\n            for key, value in self.metadata.items():\n                elements.append(E.meta(value, id=key))\n    elif isinstance(self.metadata, ForeignData):\n        m = self.metadata\n        while m is not None:\n            elements.append(m.xml())\n            m = m.next\n    for metadata_id, submetadata in self.submetadata.items():\n        subelements = []\n        attribs = {'{http://www.w3.org/XML/1998/namespace}id': metadata_id, 'type': self.submetadatatype[metadata_id]}\n        if isinstance(submetadata, NativeMetaData):\n            for key, value in submetadata.items():\n                subelements.append(E.meta(value, id=key))\n        elif isinstance(submetadata, ExternalMetaData):\n            attribs['src'] = submetadata.url\n        elif isinstance(submetadata, ForeignData):\n            m = submetadata\n            while m is not None:\n                subelements.append(m.xml())\n                m = m.next\n        elements.append(E.submetadata(*subelements, **attribs))\n    return elements",
+    "reference_summary": "Internal method to serialize metadata to XML"
+  },
+  {
+    "func_name": "Document.declare",
+    "code_without_comments": "def declare(self, annotationtype, set, **kwargs):\n    if sys.version > '3' and (not isinstance(set, str)) or (sys.version < '3' and (not isinstance(set, (str, unicode)))):\n        raise ValueError('Set parameter for declare() must be a string')\n    if inspect.isclass(annotationtype):\n        annotationtype = annotationtype.ANNOTATIONTYPE\n    if annotationtype in self.alias_set and set in self.alias_set[annotationtype]:\n        raise ValueError('Set ' + set + ' conflicts with alias, may not be equal!')\n    if not (annotationtype, set) in self.annotations:\n        self.annotations.append((annotationtype, set))\n        if set and self.loadsetdefinitions and (not set in self.setdefinitions):\n            if set[:7] == 'http://' or set[:8] == 'https://' or set[:6] == 'ftp://':\n                self.setdefinitions[set] = SetDefinition(set, verbose=self.verbose)\n    if not annotationtype in self.annotationdefaults:\n        self.annotationdefaults[annotationtype] = {}\n    self.annotationdefaults[annotationtype][set] = kwargs\n    if 'alias' in kwargs:\n        if annotationtype in self.set_alias and set in self.set_alias[annotationtype] and (self.set_alias[annotationtype][set] != kwargs['alias']):\n            raise ValueError('Redeclaring set ' + set + \" with another alias ('\" + kwargs['alias'] + \"') is not allowed!\")\n        if annotationtype in self.alias_set and kwargs['alias'] in self.alias_set[annotationtype] and (self.alias_set[annotationtype][kwargs['alias']] != set):\n            raise ValueError('Redeclaring alias ' + kwargs['alias'] + \" with another set ('\" + set + \"') is not allowed!\")\n        if annotationtype in self.set_alias and kwargs['alias'] in self.set_alias[annotationtype]:\n            raise ValueError('Alias ' + kwargs['alias'] + ' conflicts with set name, may not be equal!')\n        if annotationtype not in self.alias_set:\n            self.alias_set[annotationtype] = {}\n        if annotationtype not in self.set_alias:\n            self.set_alias[annotationtype] = {}\n        self.alias_set[annotationtype][kwargs['alias']] = set\n        self.set_alias[annotationtype][set] = kwargs['alias']",
+    "reference_summary": "Declare a new annotation type to be used in the document."
+  },
+  {
+    "func_name": "Document.defaultset",
+    "code_without_comments": "def defaultset(self, annotationtype):\n    if inspect.isclass(annotationtype) or isinstance(annotationtype, AbstractElement):\n        annotationtype = annotationtype.ANNOTATIONTYPE\n    try:\n        return list(self.annotationdefaults[annotationtype].keys())[0]\n    except KeyError:\n        raise NoDefaultError\n    except IndexError:\n        raise NoDefaultError",
+    "reference_summary": "Obtain the default set for the specified annotation type."
+  },
+  {
+    "func_name": "Document.defaultannotator",
+    "code_without_comments": "def defaultannotator(self, annotationtype, set=None):\n    if inspect.isclass(annotationtype) or isinstance(annotationtype, AbstractElement):\n        annotationtype = annotationtype.ANNOTATIONTYPE\n    if not set:\n        set = self.defaultset(annotationtype)\n    try:\n        return self.annotationdefaults[annotationtype][set]['annotator']\n    except KeyError:\n        raise NoDefaultError",
+    "reference_summary": "Obtain the default annotator for the specified annotation type and set."
+  },
+  {
+    "func_name": "Document.parsemetadata",
+    "code_without_comments": "def parsemetadata(self, node):\n    if 'type' in node.attrib:\n        self.metadatatype = node.attrib['type']\n    else:\n        self.metadatatype = 'native'\n    if 'src' in node.attrib:\n        self.metadata = ExternalMetaData(node.attrib['src'])\n    elif self.metadatatype == 'native':\n        self.metadata = NativeMetaData()\n    else:\n        self.metadata = None\n    for subnode in node:\n        if subnode.tag == '{' + NSFOLIA + '}annotations':\n            self.parsexmldeclarations(subnode)\n        elif subnode.tag == '{' + NSFOLIA + '}meta':\n            if self.metadatatype == 'native':\n                if subnode.text:\n                    self.metadata[subnode.attrib['id']] = subnode.text\n            else:\n                raise MetaDataError('Encountered a meta element but metadata type is not native!')\n        elif subnode.tag == '{' + NSFOLIA + '}provenance':\n            print('WARNING: Ignoring provenance data. Use foliapy instead of pynlpl.formats.folia for FoLiA v2.0 compatibility!', file=sys.stderr)\n            pass\n        elif subnode.tag == '{' + NSFOLIA + '}foreign-data':\n            if self.metadatatype == 'native':\n                raise MetaDataError('Encountered a foreign-data element but metadata type is native!')\n            elif self.metadata is not None:\n                e = self.metadata\n                while e.next is not None:\n                    e = e.next\n                e.next = ForeignData(self, node=subnode)\n            else:\n                self.metadata = ForeignData(self, node=subnode)\n        elif subnode.tag == '{' + NSFOLIA + '}submetadata':\n            self.parsesubmetadata(subnode)\n        elif subnode.tag == '{http://www.mpi.nl/IMDI/Schema/IMDI}METATRANSCRIPT':\n            E = ElementMaker(namespace=NSFOLIA, nsmap={None: NSFOLIA, 'xml': 'http://www.w3.org/XML/1998/namespace'})\n            self.metadatatype = 'imdi'\n            self.metadata = ForeignData(self, node=subnode)",
+    "reference_summary": "Internal method to parse metadata"
+  },
+  {
+    "func_name": "Document.pendingvalidation",
+    "code_without_comments": "def pendingvalidation(self, warnonly=None):\n    if self.debug:\n        print('[PyNLPl FoLiA DEBUG] Processing pending validations (if any)', file=stderr)\n    if warnonly is None and self and self.version:\n        warnonly = checkversion(self.version, '1.5.0') < 0\n    if self.textvalidation:\n        while self.offsetvalidationbuffer:\n            structureelement, textclass = self.offsetvalidationbuffer.pop()\n            if self.debug:\n                print('[PyNLPl FoLiA DEBUG] Performing offset validation on ' + repr(structureelement) + ' textclass ' + textclass, file=stderr)\n            tc = structureelement.textcontent(textclass)\n            if tc.offset is not None:\n                try:\n                    tc.getreference(validate=True)\n                except UnresolvableTextContent:\n                    msg = 'Text for ' + structureelement.__class__.__name__ + ', ID ' + str(structureelement.id) + ', textclass ' + textclass + ', has incorrect offset ' + str(tc.offset) + ' or invalid reference'\n                    print('TEXT VALIDATION ERROR: ' + msg, file=sys.stderr)\n                    if not warnonly:\n                        raise",
+    "reference_summary": "Perform any pending validations Parameters: warnonly (bool): Warn only (True) or raise exceptions (False)."
+  },
+  {
+    "func_name": "Document.paragraphs",
+    "code_without_comments": "def paragraphs(self, index=None):\n    if index is None:\n        return self.select(Paragraph)\n    else:\n        if index < 0:\n            index = sum((t.count(Paragraph) for t in self.data)) + index\n        for t in self.data:\n            for i, e in enumerate(t.select(Paragraph)):\n                if i == index:\n                    return e\n        raise IndexError",
+    "reference_summary": "Return a generator of all paragraphs found in the document."
+  },
+  {
+    "func_name": "Document.sentences",
+    "code_without_comments": "def sentences(self, index=None):\n    if index is None:\n        return self.select(Sentence, None, True, [Quote])\n    else:\n        if index < 0:\n            index = sum((t.count(Sentence, None, True, [Quote]) for t in self.data)) + index\n        for t in self.data:\n            for i, e in enumerate(t.select(Sentence, None, True, [Quote])):\n                if i == index:\n                    return e\n        raise IndexError",
+    "reference_summary": "Return a generator of all sentence found in the document."
+  },
+  {
+    "func_name": "NFA._states",
+    "code_without_comments": "def _states(self, state, processedstates=[]):\n    processedstates.append(state)\n    for nextstate in state.epsilon:\n        if not nextstate in processedstates:\n            self._states(nextstate, processedstates)\n    for _, nextstate in state.transitions:\n        if not nextstate in processedstates:\n            self._states(nextstate, processedstates)\n    return processedstates",
+    "reference_summary": "Iterate over all states in no particular order"
+  },
+  {
+    "func_name": "CornettoClient.get_syn_ids_by_lemma",
+    "code_without_comments": "def get_syn_ids_by_lemma(self, lemma):\n    if not isinstance(lemma, unicode):\n        lemma = unicode(lemma, 'utf-8')\n    http, resp, content = self.connect()\n    params = ''\n    fragment = ''\n    path = 'cdb_syn'\n    if self.debug:\n        printf('cornettodb/views/query_remote_syn_lemma: db_opt: %s' % path)\n    query_opt = 'dict_search'\n    if self.debug:\n        printf('cornettodb/views/query_remote_syn_lemma: query_opt: %s' % query_opt)\n    qdict = {}\n    qdict['action'] = 'queryList'\n    qdict['word'] = lemma.encode('utf-8')\n    query = urllib.urlencode(qdict)\n    db_url_tuple = (self.scheme, self.host + ':' + str(self.port), path, params, query, fragment)\n    db_url = urlparse.urlunparse(db_url_tuple)\n    if self.debug:\n        printf('db_url: %s' % db_url)\n    resp, content = http.request(db_url, 'GET')\n    if self.debug:\n        printf('resp:\\n%s' % resp)\n        printf('content:\\n%s' % content)\n    dict_list = []\n    dict_list = eval(content)\n    synsets = []\n    items = len(dict_list)\n    if self.debug:\n        printf('items: %d' % items)\n    for dict in dict_list:\n        if self.debug:\n            printf(dict)\n        seq_nr = dict['seq_nr']\n        value = dict['value']\n        form = dict['form']\n        label = dict['label']\n        if self.debug:\n            printf('seq_nr: %s' % seq_nr)\n            printf('value:  %s' % value)\n            printf('form:   %s' % form)\n            printf('label:  %s' % label)\n        if value != '':\n            synsets.append(value)\n    return synsets",
+    "reference_summary": "Returns a list of synset IDs based on a lemma"
+  },
+  {
+    "func_name": "WSDSystemOutput.senses",
+    "code_without_comments": "def senses(self, bestonly=False):\n    l = []\n    for word_id, senses, distance in self:\n        for sense, confidence in senses:\n            if not sense in l:\n                l.append(sense)\n            if bestonly:\n                break\n    return l",
+    "reference_summary": "Returns a list of all predicted senses"
+  },
+  {
+    "func_name": "FrogClient.align",
+    "code_without_comments": "def align(self, inputwords, outputwords):\n    alignment = []\n    cursor = 0\n    for inputword in inputwords:\n        if len(outputwords) > cursor and outputwords[cursor] == inputword:\n            alignment.append(cursor)\n            cursor += 1\n        elif len(outputwords) > cursor + 1 and outputwords[cursor + 1] == inputword:\n            alignment.append(cursor + 1)\n            cursor += 2\n        else:\n            alignment.append(None)\n            cursor += 1\n    return alignment",
+    "reference_summary": "For each inputword, provides the index of the outputword"
+  },
+  {
+    "func_name": "strip_accents",
+    "code_without_comments": "def strip_accents(s, encoding='utf-8'):\n    if sys.version < '3':\n        if isinstance(s, unicode):\n            return unicodedata.normalize('NFKD', s).encode('ASCII', 'ignore')\n        else:\n            return unicodedata.normalize('NFKD', unicode(s, encoding)).encode('ASCII', 'ignore')\n    else:\n        if isinstance(s, bytes):\n            s = str(s, encoding)\n        return str(unicodedata.normalize('NFKD', s).encode('ASCII', 'ignore'), 'ascii')",
+    "reference_summary": "Strip characters with diacritics and return a flat ascii representation"
+  },
+  {
+    "func_name": "swap",
+    "code_without_comments": "def swap(tokens, maxdist=2):\n    assert maxdist >= 2\n    tokens = list(tokens)\n    if maxdist > len(tokens):\n        maxdist = len(tokens)\n    l = len(tokens)\n    for i in range(0, l - 1):\n        for permutation in permutations(tokens[i:i + maxdist]):\n            if permutation != tuple(tokens[i:i + maxdist]):\n                newtokens = tokens[:i]\n                newtokens += permutation\n                newtokens += tokens[i + maxdist:]\n                yield newtokens\n        if maxdist == len(tokens):\n            break",
+    "reference_summary": "Perform a swap operation on a sequence of tokens, exhaustively swapping all tokens up to the maximum specified distance."
+  },
+  {
+    "func_name": "find_keyword_in_context",
+    "code_without_comments": "def find_keyword_in_context(tokens, keyword, contextsize=1):\n    if isinstance(keyword, tuple) and isinstance(keyword, list):\n        l = len(keyword)\n    else:\n        keyword = (keyword,)\n        l = 1\n    n = l + contextsize * 2\n    focuspos = contextsize + 1\n    for ngram in Windower(tokens, n, None, None):\n        if ngram[focuspos:focuspos + l] == keyword:\n            yield (ngram[:focuspos], ngram[focuspos:focuspos + l], ngram[focuspos + l + 1:])",
+    "reference_summary": "Find a keyword in a particular sequence of tokens, and return the local context."
+  },
+  {
+    "func_name": "PriorityQueue.randomprune",
+    "code_without_comments": "def randomprune(self, n):\n    self.data = random.sample(self.data, n)",
+    "reference_summary": "prune down to n items at random, disregarding their score"
+  },
+  {
+    "func_name": "Tree.append",
+    "code_without_comments": "def append(self, item):\n    if not isinstance(item, Tree):\n        return ValueError('Can only append items of type Tree')\n    if not self.children:\n        self.children = []\n    item.parent = self\n    self.children.append(item)",
+    "reference_summary": "Add an item to the Tree"
+  },
+  {
+    "func_name": "Trie.size",
+    "code_without_comments": "def size(self):\n    if self.children:\n        return sum((c.size() for c in self.children.values())) + 1\n    else:\n        return 1",
+    "reference_summary": "Size is number of nodes under the trie, including the current node"
+  },
+  {
+    "func_name": "CorpusDocumentX.validate",
+    "code_without_comments": "def validate(self, formats_dir='../formats/'):\n    if self.inline:\n        xmlschema = ElementTree.XMLSchema(ElementTree.parse(StringIO('\\n'.join(open(formats_dir + 'dcoi-dsc.xsd').readlines()))))\n        xmlschema.assertValid(self.tree)\n    else:\n        xmlschema = ElementTree.XMLSchema(ElementTree.parse(StringIO('\\n'.join(open(formats_dir + 'dutchsemcor-standalone.xsd').readlines()))))\n        xmlschema.assertValid(self.tree)",
+    "reference_summary": "checks if the document is valid"
+  },
+  {
+    "func_name": "CorpusDocumentX.xpath",
+    "code_without_comments": "def xpath(self, expression):\n    global namespaces\n    return self.tree.xpath(expression, namespaces=namespaces)",
+    "reference_summary": "Executes an xpath expression using the correct namespaces"
+  },
+  {
+    "func_name": "Taggerdata.align",
+    "code_without_comments": "def align(self, referencewords, datatuple):\n    targetwords = []\n    for i, (word, lemma, postag) in enumerate(zip(datatuple[0], datatuple[1], datatuple[2])):\n        if word:\n            subwords = word.split('_')\n            for w in subwords:\n                targetwords.append((w, lemma, postag, i, len(subwords) > 1))\n    referencewords = [w.lower() for w in referencewords]\n    alignment = []\n    for i, referenceword in enumerate(referencewords):\n        found = False\n        best = 0\n        distance = 999999\n        for j, (targetword, lemma, pos, index, multiword) in enumerate(targetwords):\n            if referenceword == targetword and abs(i - j) < distance:\n                found = True\n                best = j\n                distance = abs(i - j)\n        if found:\n            alignment.append(targetwords[best])\n        else:\n            alignment.append((None, None, None, None, False))\n    return alignment",
+    "reference_summary": "align the reference sentence with the tagged data"
+  },
+  {
+    "func_name": "BasicAuth.is_authorized",
+    "code_without_comments": "def is_authorized(self, request):\n    if self._is_request_in_include_path(request):\n        if self._is_request_in_exclude_path(request):\n            return True\n        else:\n            auth = request.authorization\n            if auth and auth[0] == 'Basic':\n                credentials = b64decode(auth[1]).decode('UTF-8')\n                username, password = credentials.split(':', 1)\n                return self._users.get(username) == password\n            else:\n                return False\n    else:\n        return True",
+    "reference_summary": "Check if the user is authenticated for the given request."
+  },
+  {
+    "func_name": "BasicAuth._login",
+    "code_without_comments": "def _login(self, environ, start_response):\n    response = HTTPUnauthorized()\n    response.www_authenticate = ('Basic', {'realm': self._realm})\n    return response(environ, start_response)",
+    "reference_summary": "Send a login response back to the client."
+  },
+  {
+    "func_name": "BasicAuth._is_request_in_include_path",
+    "code_without_comments": "def _is_request_in_include_path(self, request):\n    if self._include_paths:\n        for path in self._include_paths:\n            if request.path.startswith(path):\n                return True\n        return False\n    else:\n        return True",
+    "reference_summary": "Check if the request path is in the `_include_paths` list."
+  },
+  {
+    "func_name": "BasicAuth._is_request_in_exclude_path",
+    "code_without_comments": "def _is_request_in_exclude_path(self, request):\n    if self._exclude_paths:\n        for path in self._exclude_paths:\n            if request.path.startswith(path):\n                return True\n        return False\n    else:\n        return False",
+    "reference_summary": "Check if the request path is in the `_exclude_paths` list"
+  },
+  {
+    "func_name": "bootstrap_prompt",
+    "code_without_comments": "def bootstrap_prompt(prompt_kwargs, group):\n    prompt_kwargs = prompt_kwargs or {}\n    defaults = {'history': InMemoryHistory(), 'completer': ClickCompleter(group), 'message': u'> '}\n    for key in defaults:\n        default_value = defaults[key]\n        if key not in prompt_kwargs:\n            prompt_kwargs[key] = default_value\n    return prompt_kwargs",
+    "reference_summary": "Bootstrap prompt_toolkit kwargs or use user defined values."
+  },
+  {
+    "func_name": "node_definitions",
+    "code_without_comments": "def node_definitions(id_fetcher, type_resolver=None, id_resolver=None):\n    node_interface = GraphQLInterfaceType('Node', description='An object with an ID', fields=lambda: OrderedDict((('id', GraphQLField(GraphQLNonNull(GraphQLID), description='The id of the object.', resolver=id_resolver)),)), resolve_type=type_resolver)\n    node_field = GraphQLField(node_interface, description='Fetches an object given its ID', args=OrderedDict((('id', GraphQLArgument(GraphQLNonNull(GraphQLID), description='The ID of an object')),)), resolver=lambda obj, args, *_: id_fetcher(args.get('id'), *_))\n    return (node_interface, node_field)",
+    "reference_summary": "Given a function to map from an ID to an underlying object, and a function to map from an underlying object to the concrete GraphQLObjectType it corresponds to, constructs a `Node` interface that objects can implement, and a field config for a `node` root field."
+  },
+  {
+    "func_name": "from_global_id",
+    "code_without_comments": "def from_global_id(global_id):\n    unbased_global_id = unbase64(global_id)\n    _type, _id = unbased_global_id.split(':', 1)\n    return (_type, _id)",
+    "reference_summary": "Takes the \"global ID\" created by toGlobalID, and retuns the type name and ID used to create it."
+  },
+  {
+    "func_name": "global_id_field",
+    "code_without_comments": "def global_id_field(type_name, id_fetcher=None):\n    return GraphQLField(GraphQLNonNull(GraphQLID), description='The ID of an object', resolver=lambda obj, args, context, info: to_global_id(type_name or info.parent_type.name, id_fetcher(obj, context, info) if id_fetcher else obj.id))",
+    "reference_summary": "Creates the configuration for an id field on a node, using `to_global_id` to construct the ID from the provided typename."
+  },
+  {
+    "func_name": "connection_from_list",
+    "code_without_comments": "def connection_from_list(data, args=None, **kwargs):\n    _len = len(data)\n    return connection_from_list_slice(data, args, slice_start=0, list_length=_len, list_slice_length=_len, **kwargs)",
+    "reference_summary": "A simple function that accepts an array and connection arguments, and returns a connection object for use in GraphQL."
+  },
+  {
+    "func_name": "connection_from_promised_list",
+    "code_without_comments": "def connection_from_promised_list(data_promise, args=None, **kwargs):\n    return data_promise.then(lambda data: connection_from_list(data, args, **kwargs))",
+    "reference_summary": "A version of `connectionFromArray` that takes a promised array, and returns a promised connection."
+  },
+  {
+    "func_name": "cursor_for_object_in_connection",
+    "code_without_comments": "def cursor_for_object_in_connection(data, _object):\n    if _object not in data:\n        return None\n    offset = data.index(_object)\n    return offset_to_cursor(offset)",
+    "reference_summary": "Return the cursor associated with an object in an array."
+  },
+  {
+    "func_name": "get_offset_with_default",
+    "code_without_comments": "def get_offset_with_default(cursor=None, default_offset=0):\n    if not is_str(cursor):\n        return default_offset\n    offset = cursor_to_offset(cursor)\n    try:\n        return int(offset)\n    except:\n        return default_offset",
+    "reference_summary": "Given an optional cursor and a default offset, returns the offset to use; if the cursor contains a valid offset, that will be used, otherwise it will be the default."
+  },
+  {
+    "func_name": "generate",
+    "code_without_comments": "def generate(data, iterations=1000, force_strength=5.0, dampening=0.01, max_velocity=2.0, max_distance=50, is_3d=True):\n    edges = [{'source': s, 'target': t} for s, t in data]\n    nodes = force_directed_layout.run(edges, iterations, force_strength, dampening, max_velocity, max_distance, is_3d)\n    return {'edges': edges, 'nodes': nodes}",
+    "reference_summary": "Runs a force-directed algorithm on a graph, returning a data structure."
+  },
+  {
+    "func_name": "dumps",
+    "code_without_comments": "def dumps(obj):\n    return json.dumps(obj, indent=4, sort_keys=True, cls=CustomEncoder)",
+    "reference_summary": "Outputs json with formatting edits + object handling."
+  },
+  {
+    "func_name": "CustomEncoder.postprocess",
+    "code_without_comments": "def postprocess(self, json_string):\n    is_compressing, is_hash, compressed, spaces = (False, False, [], 0)\n    for row in json_string.split('\\n'):\n        if is_compressing:\n            if row[:spaces + 5] == ' ' * (spaces + 4) + ('\"' if is_hash else '{'):\n                compressed.append(row.rstrip())\n            elif len(row) > spaces and row[:spaces] == ' ' * spaces and re.match('[\\\\]\\\\}],?', row[spaces:].rstrip()):\n                compressed.append(row.rstrip())\n                is_compressing = False\n            else:\n                compressed[-1] += ' ' + row.strip()\n        else:\n            compressed.append(row.rstrip())\n            if any((a in row for a in ['edges', 'nodes'])):\n                if '[]' in row:\n                    continue\n                spaces = sum((1 for _ in takewhile(str.isspace, row)))\n                is_compressing, is_hash = (True, '{' in row)\n    return '\\n'.join(compressed)",
+    "reference_summary": "Displays each entry on its own line."
+  },
+  {
+    "func_name": "run",
+    "code_without_comments": "def run(edges, iterations=1000, force_strength=5.0, dampening=0.01, max_velocity=2.0, max_distance=50, is_3d=True):\n    nodes = set((e['source'] for e in edges)) | set((e['target'] for e in edges))\n    d = 3 if is_3d else 2\n    nodes = {n: {'velocity': [0.0] * d, 'force': [0.0] * d} for n in nodes}\n    for _ in repeat(None, iterations):\n        for node1, node2 in combinations(nodes.values(), 2):\n            _coulomb(node1, node2, force_strength, max_distance)\n        for edge in edges:\n            _hooke(nodes[edge['source']], nodes[edge['target']], force_strength * edge.get('size', 1), max_distance)\n        for node in nodes.values():\n            force = [_constrain(dampening * f, -max_velocity, max_velocity) for f in node['force']]\n            node['velocity'] = [v + dv for v, dv in zip(node['velocity'], force)]\n            node['force'] = [0] * d\n    for node in nodes.values():\n        del node['force']\n        node['location'] = node['velocity']\n        del node['velocity']\n        if not is_3d:\n            node['location'] += [0.0]\n    return nodes",
+    "reference_summary": "Runs a force-directed-layout algorithm on the input graph."
+  },
+  {
+    "func_name": "_coulomb",
+    "code_without_comments": "def _coulomb(n1, n2, k, r):\n    delta = [x2 - x1 for x1, x2 in zip(n1['velocity'], n2['velocity'])]\n    distance = sqrt(sum((d ** 2 for d in delta)))\n    if distance < 0.1:\n        delta = [uniform(0.1, 0.2) for _ in repeat(None, 3)]\n        distance = sqrt(sum((d ** 2 for d in delta)))\n    if distance < r:\n        force = (k / distance) ** 2\n        n1['force'] = [f - force * d for f, d in zip(n1['force'], delta)]\n        n2['force'] = [f + force * d for f, d in zip(n2['force'], delta)]",
+    "reference_summary": "Calculates Coulomb forces and updates node data."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    context.assert_key_has_value(key='pathCheck', caller=__name__)\n    paths_to_check = context['pathCheck']\n    if not paths_to_check:\n        raise KeyInContextHasNoValueError(f\"context['pathCheck'] must have a value for {__name__}.\")\n    if isinstance(paths_to_check, list):\n        check_me = paths_to_check\n    else:\n        check_me = [paths_to_check]\n    out = {}\n    total_found = 0\n    for path in check_me:\n        logger.debug(f'checking path: {path}')\n        formatted_path = context.get_formatted_string(path)\n        found_paths = pypyr.utils.filesystem.get_glob(formatted_path)\n        no_of_paths = len(found_paths)\n        out[path] = {'exists': no_of_paths > 0, 'count': no_of_paths, 'found': found_paths}\n        total_found = total_found + no_of_paths\n    context['pathCheckOut'] = out\n    logger.info(f'checked {len(out)} path(s) and found {total_found}')\n    logger.debug('done')",
+    "reference_summary": "pypyr step that checks if a file or directory path exists."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    context.assert_child_key_has_value('fileWriteJson', 'path', __name__)\n    out_path = context.get_formatted_string(context['fileWriteJson']['path'])\n    is_payload_specified = 'payload' in context['fileWriteJson']\n    logger.debug(f'opening destination file for writing: {out_path}')\n    os.makedirs(os.path.abspath(os.path.dirname(out_path)), exist_ok=True)\n    with open(out_path, 'w') as outfile:\n        if is_payload_specified:\n            payload = context['fileWriteJson']['payload']\n            formatted_iterable = context.get_formatted_iterable(payload)\n        else:\n            formatted_iterable = context.get_formatted_iterable(context)\n        json.dump(formatted_iterable, outfile, indent=2, ensure_ascii=False)\n    logger.info(f'formatted context content and wrote to {out_path}')\n    logger.debug('done')",
+    "reference_summary": "Write payload out to json file."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    pipeline_name, use_parent_context, pipe_arg, skip_parse, raise_error, loader = get_arguments(context)\n    try:\n        if use_parent_context:\n            logger.info(f'pyping {pipeline_name}, using parent context.')\n            pipelinerunner.load_and_run_pipeline(pipeline_name=pipeline_name, pipeline_context_input=pipe_arg, context=context, parse_input=not skip_parse, loader=loader)\n        else:\n            logger.info(f'pyping {pipeline_name}, without parent context.')\n            pipelinerunner.load_and_run_pipeline(pipeline_name=pipeline_name, pipeline_context_input=pipe_arg, working_dir=context.working_dir, parse_input=not skip_parse, loader=loader)\n        logger.info(f'pyped {pipeline_name}.')\n    except Exception as ex_info:\n        logger.error(f'Something went wrong pyping {pipeline_name}. {type(ex_info).__name__}: {ex_info}')\n        if raise_error:\n            logger.debug('Raising original exception to caller.')\n            raise\n        else:\n            logger.debug(f'raiseError is False. Swallowing error in {pipeline_name}.')\n    logger.debug('done')",
+    "reference_summary": "Run another pipeline from this step."
+  },
+  {
+    "func_name": "get_arguments",
+    "code_without_comments": "def get_arguments(context):\n    context.assert_key_has_value(key='pype', caller=__name__)\n    pype = context.get_formatted('pype')\n    try:\n        pipeline_name = pype['name']\n        if pipeline_name is None:\n            raise KeyInContextHasNoValueError(\"pypyr.steps.pype ['pype']['name'] exists but is empty.\")\n    except KeyError as err:\n        raise KeyNotInContextError(\"pypyr.steps.pype missing 'name' in the 'pype' context item. You need to specify the pipeline name to run another pipeline.\") from err\n    use_parent_context = pype.get('useParentContext', True)\n    pipe_arg = pype.get('pipeArg', None)\n    skip_parse = pype.get('skipParse', True)\n    raise_error = pype.get('raiseError', True)\n    loader = pype.get('loader', None)\n    return (pipeline_name, use_parent_context, pipe_arg, skip_parse, raise_error, loader)",
+    "reference_summary": "Parse arguments for pype from context and assign default values."
+  },
+  {
+    "func_name": "get_pipeline_path",
+    "code_without_comments": "def get_pipeline_path(pipeline_name, working_directory):\n    logger.debug('starting')\n    logger.debug(f'current directory is {working_directory}')\n    pipeline_path = os.path.abspath(os.path.join(working_directory, 'pipelines', pipeline_name + '.yaml'))\n    if os.path.isfile(pipeline_path):\n        logger.debug(f'Found {pipeline_path}')\n    else:\n        logger.debug(f'{pipeline_name} not found in current directory/pipelines folder. Looking in pypyr install directory instead.')\n        pypyr_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n        logger.debug(f'pypyr installation directory is: {pypyr_dir}')\n        pipeline_path = os.path.abspath(os.path.join(pypyr_dir, 'pipelines', pipeline_name + '.yaml'))\n        if os.path.isfile(pipeline_path):\n            logger.debug(f'Found {pipeline_path}')\n        else:\n            raise PipelineNotFoundError(f'{pipeline_name}.yaml not found in either {working_directory}/pipelines or {pypyr_dir}/pipelines')\n    logger.debug('done')\n    return pipeline_path",
+    "reference_summary": "Look for the pipeline in the various places it could be."
+  },
+  {
+    "func_name": "get_pipeline_definition",
+    "code_without_comments": "def get_pipeline_definition(pipeline_name, working_dir):\n    logger.debug('starting')\n    pipeline_path = get_pipeline_path(pipeline_name=pipeline_name, working_directory=working_dir)\n    logger.debug(f'Trying to open pipeline at path {pipeline_path}')\n    try:\n        with open(pipeline_path) as yaml_file:\n            pipeline_definition = pypyr.yaml.get_pipeline_yaml(yaml_file)\n            logger.debug(f'found {len(pipeline_definition)} stages in pipeline.')\n    except FileNotFoundError:\n        logger.error(f\"The pipeline doesn't exist. Looking for a file here: {pipeline_name}.yaml in the /pipelines sub directory.\")\n        raise\n    logger.debug('pipeline definition loaded')\n    logger.debug('done')\n    return pipeline_definition",
+    "reference_summary": "Open and parse the pipeline definition yaml."
+  },
+  {
+    "func_name": "SpecialTagDirective.to_yaml",
+    "code_without_comments": "def to_yaml(cls, representer, node):\n    return representer.represent_scalar(cls.yaml_tag, node.value)",
+    "reference_summary": "How to serialize this class back to yaml."
+  },
+  {
+    "func_name": "PyString.get_value",
+    "code_without_comments": "def get_value(self, context):\n    if self.value:\n        return expressions.eval_string(self.value, context)\n    else:\n        raise ValueError('!py string expression is empty. It must be a valid python expression instead.')",
+    "reference_summary": "Run python eval on the input string."
+  },
+  {
+    "func_name": "Step.foreach_loop",
+    "code_without_comments": "def foreach_loop(self, context):\n    logger.debug('starting')\n    foreach = context.get_formatted_iterable(self.foreach_items)\n    foreach_length = len(foreach)\n    logger.info(f'foreach decorator will loop {foreach_length} times.')\n    for i in foreach:\n        logger.info(f'foreach: running step {i}')\n        context['i'] = i\n        self.run_conditional_decorators(context)\n        logger.debug(f'foreach: done step {i}')\n    logger.debug(f'foreach decorator looped {foreach_length} times.')\n    logger.debug('done')",
+    "reference_summary": "Run step once for each item in foreach_items."
+  },
+  {
+    "func_name": "Step.invoke_step",
+    "code_without_comments": "def invoke_step(self, context):\n    logger.debug('starting')\n    logger.debug(f'running step {self.module}')\n    self.run_step_function(context)\n    logger.debug(f'step {self.module} done')",
+    "reference_summary": "Invoke 'run_step' in the dynamically loaded step module."
+  },
+  {
+    "func_name": "Step.run_conditional_decorators",
+    "code_without_comments": "def run_conditional_decorators(self, context):\n    logger.debug('starting')\n    run_me = context.get_formatted_as_type(self.run_me, out_type=bool)\n    skip_me = context.get_formatted_as_type(self.skip_me, out_type=bool)\n    swallow_me = context.get_formatted_as_type(self.swallow_me, out_type=bool)\n    if run_me:\n        if not skip_me:\n            try:\n                if self.retry_decorator:\n                    self.retry_decorator.retry_loop(context, self.invoke_step)\n                else:\n                    self.invoke_step(context=context)\n            except Exception as ex_info:\n                if swallow_me:\n                    logger.error(f'{self.name} Ignoring error because swallow is True for this step.\\n{type(ex_info).__name__}: {ex_info}')\n                else:\n                    raise\n        else:\n            logger.info(f'{self.name} not running because skip is True.')\n    else:\n        logger.info(f'{self.name} not running because run is False.')\n    logger.debug('done')",
+    "reference_summary": "Evaluate the step decorators to decide whether to run step or not."
+  },
+  {
+    "func_name": "Step.run_foreach_or_conditional",
+    "code_without_comments": "def run_foreach_or_conditional(self, context):\n    logger.debug('starting')\n    if self.foreach_items:\n        self.foreach_loop(context)\n    else:\n        self.run_conditional_decorators(context)\n    logger.debug('done')",
+    "reference_summary": "Run the foreach sequence or the conditional evaluation."
+  },
+  {
+    "func_name": "Step.run_step",
+    "code_without_comments": "def run_step(self, context):\n    logger.debug('starting')\n    self.set_step_input_context(context)\n    if self.while_decorator:\n        self.while_decorator.while_loop(context, self.run_foreach_or_conditional)\n    else:\n        self.run_foreach_or_conditional(context)\n    logger.debug('done')",
+    "reference_summary": "Run a single pipeline step."
+  },
+  {
+    "func_name": "Step.set_step_input_context",
+    "code_without_comments": "def set_step_input_context(self, context):\n    logger.debug('starting')\n    if self.in_parameters is not None:\n        parameter_count = len(self.in_parameters)\n        if parameter_count > 0:\n            logger.debug(f\"Updating context with {parameter_count} 'in' parameters.\")\n            context.update(self.in_parameters)\n    logger.debug('done')",
+    "reference_summary": "Append step's 'in' parameters to context, if they exist."
+  },
+  {
+    "func_name": "RetryDecorator.exec_iteration",
+    "code_without_comments": "def exec_iteration(self, counter, context, step_method):\n    logger.debug('starting')\n    context['retryCounter'] = counter\n    logger.info(f'retry: running step with counter {counter}')\n    try:\n        step_method(context)\n        result = True\n    except Exception as ex_info:\n        if self.max:\n            if counter == self.max:\n                logger.debug(f'retry: max {counter} retries exhausted. raising error.')\n                raise\n        if self.stop_on or self.retry_on:\n            error_name = get_error_name(ex_info)\n            if self.stop_on:\n                formatted_stop_list = context.get_formatted_iterable(self.stop_on)\n                if error_name in formatted_stop_list:\n                    logger.error(f'{error_name} in stopOn. Raising error and exiting retry.')\n                    raise\n                else:\n                    logger.debug(f'{error_name} not in stopOn. Continue.')\n            if self.retry_on:\n                formatted_retry_list = context.get_formatted_iterable(self.retry_on)\n                if error_name not in formatted_retry_list:\n                    logger.error(f'{error_name} not in retryOn. Raising error and exiting retry.')\n                    raise\n                else:\n                    logger.debug(f'{error_name} in retryOn. Retry again.')\n        result = False\n        logger.error(f'retry: ignoring error because retryCounter < max.\\n{type(ex_info).__name__}: {ex_info}')\n    logger.debug(f'retry: done step with counter {counter}')\n    logger.debug('done')\n    return result",
+    "reference_summary": "Run a single retry iteration."
+  },
+  {
+    "func_name": "RetryDecorator.retry_loop",
+    "code_without_comments": "def retry_loop(self, context, step_method):\n    logger.debug('starting')\n    context['retryCounter'] = 0\n    sleep = context.get_formatted_as_type(self.sleep, out_type=float)\n    if self.max:\n        max = context.get_formatted_as_type(self.max, out_type=int)\n        logger.info(f'retry decorator will try {max} times at {sleep}s intervals.')\n    else:\n        max = None\n        logger.info(f'retry decorator will try indefinitely at {sleep}s intervals.')\n    if poll.while_until_true(interval=sleep, max_attempts=max)(self.exec_iteration)(context=context, step_method=step_method):\n        logger.debug('retry loop complete, reporting success.')\n    logger.debug('retry loop done')\n    logger.debug('done')",
+    "reference_summary": "Run step inside a retry loop."
+  },
+  {
+    "func_name": "WhileDecorator.exec_iteration",
+    "code_without_comments": "def exec_iteration(self, counter, context, step_method):\n    logger.debug('starting')\n    context['whileCounter'] = counter\n    logger.info(f'while: running step with counter {counter}')\n    step_method(context)\n    logger.debug(f'while: done step {counter}')\n    result = False\n    if self.stop:\n        result = context.get_formatted_as_type(self.stop, out_type=bool)\n    logger.debug('done')\n    return result",
+    "reference_summary": "Run a single loop iteration."
+  },
+  {
+    "func_name": "WhileDecorator.while_loop",
+    "code_without_comments": "def while_loop(self, context, step_method):\n    logger.debug('starting')\n    context['whileCounter'] = 0\n    if self.stop is None and self.max is None:\n        logger.error(f'while decorator missing both max and stop.')\n        raise PipelineDefinitionError('the while decorator must have either max or stop, or both. But not neither.')\n    error_on_max = context.get_formatted_as_type(self.error_on_max, out_type=bool)\n    sleep = context.get_formatted_as_type(self.sleep, out_type=float)\n    if self.max is None:\n        max = None\n        logger.info(f'while decorator will loop until {self.stop} evaluates to True at {sleep}s intervals.')\n    else:\n        max = context.get_formatted_as_type(self.max, out_type=int)\n        if max < 1:\n            logger.info(f'max {self.max} is {max}. while only runs when max > 0.')\n            logger.debug('done')\n            return\n        if self.stop is None:\n            logger.info(f'while decorator will loop {max} times at {sleep}s intervals.')\n        else:\n            logger.info(f'while decorator will loop {max} times, or until {self.stop} evaluates to True at {sleep}s intervals.')\n    if not poll.while_until_true(interval=sleep, max_attempts=max)(self.exec_iteration)(context=context, step_method=step_method):\n        if error_on_max:\n            logger.error(f'exhausted {max} iterations of while loop, and errorOnMax is True.')\n            if self.stop and max:\n                raise LoopMaxExhaustedError(f'while loop reached {max} and {self.stop} never evaluated to True.')\n            else:\n                raise LoopMaxExhaustedError(f'while loop reached {max}.')\n        elif self.stop and max:\n            logger.info(f'while decorator looped {max} times, and {self.stop} never evaluated to True.')\n        logger.debug('while loop done')\n    else:\n        logger.info(f'while loop done, stop condition {self.stop} evaluated True.')\n    logger.debug('done')",
+    "reference_summary": "Run step inside a while loop."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    deprecated(context)\n    context.assert_key_has_value(key='fetchYaml', caller=__name__)\n    fetch_yaml_input = context.get_formatted('fetchYaml')\n    if isinstance(fetch_yaml_input, str):\n        file_path = fetch_yaml_input\n        destination_key_expression = None\n    else:\n        context.assert_child_key_has_value(parent='fetchYaml', child='path', caller=__name__)\n        file_path = fetch_yaml_input['path']\n        destination_key_expression = fetch_yaml_input.get('key', None)\n    logger.debug(f'attempting to open file: {file_path}')\n    with open(file_path) as yaml_file:\n        yaml_loader = yaml.YAML(typ='safe', pure=True)\n        payload = yaml_loader.load(yaml_file)\n    if destination_key_expression:\n        destination_key = context.get_formatted_iterable(destination_key_expression)\n        logger.debug(f'yaml file loaded. Writing to context {destination_key}')\n        context[destination_key] = payload\n    else:\n        if not isinstance(payload, MutableMapping):\n            raise TypeError(\"yaml input should describe a dictionary at the top level when fetchYamlKey isn't specified. You should have something like \\n'key1: value1'\\n key2: value2'\\nin the yaml top-level, not \\n'- value1\\n - value2'\")\n        logger.debug('yaml file loaded. Merging into pypyr context. . .')\n        context.update(payload)\n    logger.info(f'yaml file written into pypyr context. Count: {len(payload)}')\n    logger.debug('done')",
+    "reference_summary": "Load a yaml file into the pypyr context."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    format_expression = context.get('nowUtcIn', None)\n    if format_expression:\n        formatted_expression = context.get_formatted_string(format_expression)\n        context['nowUtc'] = datetime.now(timezone.utc).strftime(formatted_expression)\n    else:\n        context['nowUtc'] = datetime.now(timezone.utc).isoformat()\n    logger.info(f\"timestamp {context['nowUtc']} saved to context nowUtc\")\n    logger.debug('done')",
+    "reference_summary": "pypyr step saves current utc datetime to context."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    assert context, f'context must have value for {__name__}'\n    deprecated(context)\n    context.assert_key_has_value('assert', __name__)\n    assert_this = context['assert']['this']\n    is_equals_there = 'equals' in context['assert']\n    if is_equals_there:\n        assert_equals = context['assert']['equals']\n        logger.debug(\"comparing assert['this'] to assert['equals'].\")\n        assert_result = context.get_formatted_iterable(assert_this) == context.get_formatted_iterable(assert_equals)\n    else:\n        logger.debug(\"evaluating assert['this'] as a boolean.\")\n        assert_result = context.get_formatted_as_type(assert_this, out_type=bool)\n    logger.info(f'assert evaluated to {assert_result}')\n    if not assert_result:\n        if is_equals_there:\n            type_this = type(context.get_formatted_iterable(assert_this)).__name__\n            type_equals = type(context.get_formatted_iterable(assert_equals)).__name__\n            error_text = f\"assert assert['this'] is of type {type_this} and does not equal assert['equals'] of type {type_equals}.\"\n        else:\n            error_text = f'assert {assert_this} evaluated to False.'\n        raise ContextError(error_text)\n    logger.debug('done')",
+    "reference_summary": "Assert that something is True or equal to something else."
+  },
+  {
+    "func_name": "tar_archive",
+    "code_without_comments": "def tar_archive(context):\n    logger.debug('start')\n    mode = get_file_mode_for_writing(context)\n    for item in context['tar']['archive']:\n        destination = context.get_formatted_string(item['out'])\n        source = context.get_formatted_string(item['in'])\n        with tarfile.open(destination, mode) as archive_me:\n            logger.debug(f\"Archiving '{source}' to '{destination}'\")\n            archive_me.add(source, arcname='.')\n            logger.info(f\"Archived '{source}' to '{destination}'\")\n    logger.debug('end')",
+    "reference_summary": "Archive specified path to a tar archive."
+  },
+  {
+    "func_name": "tar_extract",
+    "code_without_comments": "def tar_extract(context):\n    logger.debug('start')\n    mode = get_file_mode_for_reading(context)\n    for item in context['tar']['extract']:\n        source = context.get_formatted_string(item['in'])\n        destination = context.get_formatted_string(item['out'])\n        with tarfile.open(source, mode) as extract_me:\n            logger.debug(f\"Extracting '{source}' to '{destination}'\")\n            extract_me.extractall(destination)\n            logger.info(f\"Extracted '{source}' to '{destination}'\")\n    logger.debug('end')",
+    "reference_summary": "Extract all members of tar archive to specified path."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    CmdStep(name=__name__, context=context).run_step(is_shell=True)\n    logger.debug('done')",
+    "reference_summary": "Run shell command without shell interpolation."
+  },
+  {
+    "func_name": "get_args",
+    "code_without_comments": "def get_args(get_item):\n    if not isinstance(get_item, dict):\n        raise ContextError('envGet must contain a list of dicts.')\n    env = get_item.get('env', None)\n    if not env:\n        raise KeyNotInContextError('context envGet[env] must exist in context for envGet.')\n    key = get_item.get('key', None)\n    if not key:\n        raise KeyNotInContextError('context envGet[key] must exist in context for envGet.')\n    if 'default' in get_item:\n        has_default = True\n        default = get_item['default']\n    else:\n        has_default = False\n        default = None\n    return (env, key, has_default, default)",
+    "reference_summary": "Parse env, key, default out of input dict."
+  },
+  {
+    "func_name": "get_parser",
+    "code_without_comments": "def get_parser():\n    parser = argparse.ArgumentParser(allow_abbrev=True, description='pypyr pipeline runner')\n    parser.add_argument('pipeline_name', help='Name of pipeline to run. It should exist in the ./pipelines directory.')\n    parser.add_argument(dest='pipeline_context', nargs='?', help=\"String for context values. Parsed by the pipeline's context_parser function.\")\n    parser.add_argument('--dir', dest='working_dir', default=os.getcwd(), help='Working directory. Use if your pipelines directory is elsewhere. Defaults to cwd.')\n    parser.add_argument('--log', '--loglevel', dest='log_level', type=int, default=20, help='Integer log level. Defaults to 20 (INFO). 10=DEBUG\\n20=INFO\\n30=WARNING\\n40=ERROR\\n50=CRITICAL.\\n Log Level < 10 gives full traceback on errors.')\n    parser.add_argument('--logpath', dest='log_path', help='Log-file path. Append log output to this path')\n    parser.add_argument('--version', action='version', help='Echo version number.', version=f'{pypyr.version.get_version()}')\n    return parser",
+    "reference_summary": "Return ArgumentParser for pypyr cli."
+  },
+  {
+    "func_name": "main",
+    "code_without_comments": "def main(args=None):\n    if args is None:\n        args = sys.argv[1:]\n    parsed_args = get_args(args)\n    try:\n        return pypyr.pipelinerunner.main(pipeline_name=parsed_args.pipeline_name, pipeline_context_input=parsed_args.pipeline_context, working_dir=parsed_args.working_dir, log_level=parsed_args.log_level, log_path=parsed_args.log_path)\n    except KeyboardInterrupt:\n        sys.stdout.write('\\n')\n        return 128 + signal.SIGINT\n    except Exception as e:\n        sys.stderr.write('\\n')\n        sys.stderr.write(f'\\x1b[91m{type(e).__name__}: {str(e)}\\x1b[0;0m')\n        sys.stderr.write('\\n')\n        if parsed_args.log_level < 10:\n            traceback.print_exc()\n        return 255",
+    "reference_summary": "Entry point for pypyr cli."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    context.assert_key_has_value(key='contextClear', caller=__name__)\n    for k in context['contextClear']:\n        logger.debug(f'removing {k} from context')\n        context.pop(k, None)\n        logger.info(f'removed {k} from context')\n    logger.debug('done')",
+    "reference_summary": "Remove specified keys from context."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    pypyr.steps.cmd.run_step(context)\n    logger.debug('done')",
+    "reference_summary": "Run command, program or executable."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    context.assert_key_has_value(key='defaults', caller=__name__)\n    context.set_defaults(context['defaults'])\n    logger.info(f\"set {len(context['defaults'])} context item defaults.\")\n    logger.debug('done')",
+    "reference_summary": "Set hierarchy into context with substitutions if it doesn't exist yet."
+  },
+  {
+    "func_name": "get_pipeline_steps",
+    "code_without_comments": "def get_pipeline_steps(pipeline, steps_group):\n    logger.debug('starting')\n    assert pipeline\n    assert steps_group\n    logger.debug(f'retrieving {steps_group} steps from pipeline')\n    if steps_group in pipeline:\n        steps = pipeline[steps_group]\n        if steps is None:\n            logger.warn(f\"{steps_group}: sequence has no elements. So it won't do anything.\")\n            logger.debug('done')\n            return None\n        steps_count = len(steps)\n        logger.debug(f'{steps_count} steps found under {steps_group} in pipeline definition.')\n        logger.debug('done')\n        return steps\n    else:\n        logger.debug(f\"pipeline doesn't have a {steps_group} collection. Add a {steps_group}: sequence to the yaml if you want {steps_group} actually to do something.\")\n        logger.debug('done')\n        return None",
+    "reference_summary": "Get the steps attribute of module pipeline."
+  },
+  {
+    "func_name": "run_failure_step_group",
+    "code_without_comments": "def run_failure_step_group(pipeline, context):\n    logger.debug('starting')\n    try:\n        assert pipeline\n        run_step_group(pipeline_definition=pipeline, step_group_name='on_failure', context=context)\n    except Exception as exception:\n        logger.error('Failure handler also failed. Swallowing.')\n        logger.error(exception)\n    logger.debug('done')",
+    "reference_summary": "Run the on_failure step group if it exists."
+  },
+  {
+    "func_name": "run_step_group",
+    "code_without_comments": "def run_step_group(pipeline_definition, step_group_name, context):\n    logger.debug(f'starting {step_group_name}')\n    assert step_group_name\n    steps = get_pipeline_steps(pipeline=pipeline_definition, steps_group=step_group_name)\n    run_pipeline_steps(steps=steps, context=context)\n    logger.debug(f'done {step_group_name}')",
+    "reference_summary": "Get the specified step group from the pipeline and run its steps."
+  },
+  {
+    "func_name": "ensure_dir",
+    "code_without_comments": "def ensure_dir(path):\n    os.makedirs(os.path.abspath(os.path.dirname(path)), exist_ok=True)",
+    "reference_summary": "Create all parent directories of path if they don't exist."
+  },
+  {
+    "func_name": "get_glob",
+    "code_without_comments": "def get_glob(path):\n    if isinstance(path, str):\n        return glob.glob(path, recursive=True)\n    if isinstance(path, os.PathLike):\n        return glob.glob(str(path), recursive=True)\n    elif isinstance(path, (list, tuple)):\n        return list(chain.from_iterable((glob.glob(str(p), recursive=True) for p in path)))\n    else:\n        raise TypeError(f\"path should be string, path-like or a list. Instead, it's a {type(path)}\")",
+    "reference_summary": "Process the input path, applying globbing and formatting."
+  },
+  {
+    "func_name": "is_same_file",
+    "code_without_comments": "def is_same_file(path1, path2):\n    return path1 and path2 and os.path.isfile(path1) and os.path.isfile(path2) and os.path.samefile(path1, path2)",
+    "reference_summary": "Return True if path1 is the same file as path2."
+  },
+  {
+    "func_name": "move_file",
+    "code_without_comments": "def move_file(src, dest):\n    try:\n        os.replace(src, dest)\n    except Exception as ex_replace:\n        logger.error(f'error moving file {src} to {dest}. {ex_replace}')\n        raise",
+    "reference_summary": "Move source file to destination."
+  },
+  {
+    "func_name": "FileRewriter.files_in_to_out",
+    "code_without_comments": "def files_in_to_out(self, in_path, out_path=None):\n    in_paths = get_glob(in_path)\n    in_count = len(in_paths)\n    if in_count == 0:\n        logger.debug(f'in path found {in_count} paths.')\n    else:\n        logger.debug(f'in path found {in_count} paths:')\n        for path in in_paths:\n            logger.debug(f'{path}')\n        logger.debug('herewith ends the paths. will now process each file.')\n    if in_paths:\n        basedir_out = None\n        is_outfile_name_known = False\n        if out_path:\n            pathlib_out = Path(out_path)\n            if isinstance(out_path, str) and out_path.endswith(os.sep):\n                pathlib_out.mkdir(parents=True, exist_ok=True)\n                basedir_out = pathlib_out\n            elif pathlib_out.is_dir():\n                basedir_out = pathlib_out\n            else:\n                if len(in_paths) > 1:\n                    raise Error(f'{in_path} resolves to {len(in_paths)} files, but you specified only a single file as out {out_path}. If the outpath is meant to be a directory, put a / at the end.')\n                basedir_out = pathlib_out.parent\n                basedir_out.parent.mkdir(parents=True, exist_ok=True)\n                is_outfile_name_known = True\n        file_counter = 0\n        is_edit = False\n        for path in in_paths:\n            actual_in = Path(path)\n            if actual_in.is_file():\n                if basedir_out:\n                    if is_outfile_name_known:\n                        actual_out = pathlib_out\n                    else:\n                        actual_out = basedir_out.joinpath(actual_in.name)\n                    logger.debug(f'writing {path} to {actual_out}')\n                    self.in_to_out(in_path=actual_in, out_path=actual_out)\n                else:\n                    logger.debug(f'editing {path}')\n                    self.in_to_out(in_path=actual_in)\n                    is_edit = True\n                file_counter += 1\n        if is_edit:\n            logger.info(f'edited & wrote {file_counter} file(s) at {in_path}')\n        else:\n            logger.info(f'read {in_path}, formatted and wrote {file_counter} file(s) to {out_path}')\n    else:\n        logger.info(f'{in_path} found no files')",
+    "reference_summary": "Write in files to out, calling the line_handler on each line."
+  },
+  {
+    "func_name": "ObjectRewriter.in_to_out",
+    "code_without_comments": "def in_to_out(self, in_path, out_path=None):\n    if is_same_file(in_path, out_path):\n        logger.debug('in path and out path are the same file. writing to temp file and then replacing in path with the temp file.')\n        out_path = None\n    logger.debug(f'opening source file: {in_path}')\n    with open(in_path) as infile:\n        obj = self.object_representer.load(infile)\n    if out_path:\n        logger.debug(f'opening destination file for writing: {out_path}')\n        ensure_dir(out_path)\n        with open(out_path, 'w') as outfile:\n            self.object_representer.dump(outfile, self.formatter(obj))\n        return\n    else:\n        logger.debug('opening temp file for writing...')\n        with NamedTemporaryFile(mode='w+t', dir=os.path.dirname(in_path), delete=False) as outfile:\n            self.object_representer.dump(outfile, self.formatter(obj))\n        logger.debug(f'moving temp file to: {in_path}')\n        move_temp_file(outfile.name, infile.name)",
+    "reference_summary": "Load file into object, formats, writes object to out."
+  },
+  {
+    "func_name": "StreamRewriter.in_to_out",
+    "code_without_comments": "def in_to_out(self, in_path, out_path=None):\n    is_in_place_edit = False\n    if is_same_file(in_path, out_path):\n        logger.debug('in path and out path are the same file. writing to temp file and then replacing in path with the temp file.')\n        out_path = None\n        is_in_place_edit = True\n    logger.debug(f'opening source file: {in_path}')\n    with open(in_path) as infile:\n        if out_path:\n            logger.debug(f'opening destination file for writing: {out_path}')\n            ensure_dir(out_path)\n            with open(out_path, 'w') as outfile:\n                outfile.writelines(self.formatter(infile))\n            return\n        else:\n            logger.debug('opening temp file for writing...')\n            with NamedTemporaryFile(mode='w+t', dir=os.path.dirname(in_path), delete=False) as outfile:\n                outfile.writelines(self.formatter(infile))\n            is_in_place_edit = True\n    if is_in_place_edit:\n        logger.debug(f'moving temp file to: {in_path}')\n        move_temp_file(outfile.name, infile.name)",
+    "reference_summary": "Write a single file in to out, running self.formatter on each line."
+  },
+  {
+    "func_name": "JsonRepresenter.dump",
+    "code_without_comments": "def dump(self, file, payload):\n    json.dump(payload, file, indent=2, ensure_ascii=False)",
+    "reference_summary": "Dump json oject to open file output."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    deprecated(context)\n    StreamReplacePairsRewriterStep(__name__, 'fileReplace', context).run_step()\n    logger.debug('done')",
+    "reference_summary": "Parse input file and replace a search string."
+  },
+  {
+    "func_name": "set_logging_config",
+    "code_without_comments": "def set_logging_config(log_level, handlers):\n    logging.basicConfig(format='%(asctime)s %(levelname)s:%(name)s:%(funcName)s: %(message)s', datefmt='%Y-%m-%d %H:%M:%S', level=log_level, handlers=handlers)",
+    "reference_summary": "Set python logging library config."
+  },
+  {
+    "func_name": "set_root_logger",
+    "code_without_comments": "def set_root_logger(root_log_level, log_path=None):\n    handlers = []\n    console_handler = logging.StreamHandler()\n    handlers.append(console_handler)\n    if log_path:\n        file_handler = logging.FileHandler(log_path)\n        handlers.append(file_handler)\n    set_logging_config(root_log_level, handlers=handlers)\n    root_logger = logging.getLogger('pypyr')\n    root_logger.debug(f'Root logger {root_logger.name} configured with level {root_log_level}')",
+    "reference_summary": "Set the root logger 'pypyr'."
+  },
+  {
+    "func_name": "get_parsed_context",
+    "code_without_comments": "def get_parsed_context(pipeline, context_in_string):\n    logger.debug('starting')\n    if 'context_parser' in pipeline:\n        parser_module_name = pipeline['context_parser']\n        logger.debug(f'context parser found: {parser_module_name}')\n        parser_module = pypyr.moduleloader.get_module(parser_module_name)\n        try:\n            logger.debug(f'running parser {parser_module_name}')\n            result_context = parser_module.get_parsed_context(context_in_string)\n            logger.debug(f'step {parser_module_name} done')\n            if result_context is None:\n                logger.debug(f'{parser_module_name} returned None. Using empty context instead')\n                return pypyr.context.Context()\n            else:\n                return pypyr.context.Context(result_context)\n        except AttributeError:\n            logger.error(f\"The parser {parser_module_name} doesn't have a get_parsed_context(context) function.\")\n            raise\n    else:\n        logger.debug('pipeline does not have custom context parser. Using empty context.')\n        logger.debug('done')\n        return pypyr.context.Context()",
+    "reference_summary": "Execute get_parsed_context handler if specified."
+  },
+  {
+    "func_name": "main",
+    "code_without_comments": "def main(pipeline_name, pipeline_context_input, working_dir, log_level, log_path):\n    pypyr.log.logger.set_root_logger(log_level, log_path)\n    logger.debug('starting pypyr')\n    pypyr.moduleloader.set_working_directory(working_dir)\n    load_and_run_pipeline(pipeline_name=pipeline_name, pipeline_context_input=pipeline_context_input, working_dir=working_dir)\n    logger.debug('pypyr done')",
+    "reference_summary": "Entry point for pypyr pipeline runner."
+  },
+  {
+    "func_name": "prepare_context",
+    "code_without_comments": "def prepare_context(pipeline, context_in_string, context):\n    logger.debug('starting')\n    parsed_context = get_parsed_context(pipeline=pipeline, context_in_string=context_in_string)\n    context.update(parsed_context)\n    logger.debug('done')",
+    "reference_summary": "Prepare context for pipeline run."
+  },
+  {
+    "func_name": "load_and_run_pipeline",
+    "code_without_comments": "def load_and_run_pipeline(pipeline_name, pipeline_context_input=None, working_dir=None, context=None, parse_input=True, loader=None):\n    logger.debug(f'you asked to run pipeline: {pipeline_name}')\n    if loader:\n        logger.debug(f'you set the pype loader to: {loader}')\n    else:\n        loader = 'pypyr.pypeloaders.fileloader'\n        logger.debug(f'use default pype loader: {loader}')\n    logger.debug(f'you set the initial context to: {pipeline_context_input}')\n    if context is None:\n        context = pypyr.context.Context()\n        context.working_dir = working_dir\n    else:\n        working_dir = context.working_dir\n    loader_module = pypyr.moduleloader.get_module(loader)\n    try:\n        get_pipeline_definition = getattr(loader_module, 'get_pipeline_definition')\n    except AttributeError:\n        logger.error(f\"The pipeline loader {loader_module} doesn't have a get_pipeline_definition(pipeline_name, working_dir) function.\")\n        raise\n    logger.debug(f'loading the pipeline definition with {loader_module}')\n    pipeline_definition = get_pipeline_definition(pipeline_name=pipeline_name, working_dir=working_dir)\n    logger.debug(f'{loader_module} done')\n    run_pipeline(pipeline=pipeline_definition, pipeline_context_input=pipeline_context_input, context=context, parse_input=parse_input)",
+    "reference_summary": "Load and run the specified pypyr pipeline."
+  },
+  {
+    "func_name": "run_pipeline",
+    "code_without_comments": "def run_pipeline(pipeline, context, pipeline_context_input=None, parse_input=True):\n    logger.debug('starting')\n    try:\n        if parse_input:\n            logger.debug('executing context_parser')\n            prepare_context(pipeline=pipeline, context_in_string=pipeline_context_input, context=context)\n        else:\n            logger.debug('skipping context_parser')\n        pypyr.stepsrunner.run_step_group(pipeline_definition=pipeline, step_group_name='steps', context=context)\n        logger.debug('pipeline steps complete. Running on_success steps now.')\n        pypyr.stepsrunner.run_step_group(pipeline_definition=pipeline, step_group_name='on_success', context=context)\n    except Exception:\n        logger.error('Something went wrong. Will now try to run on_failure.')\n        pypyr.stepsrunner.run_failure_step_group(pipeline=pipeline, context=context)\n        logger.debug('Raising original exception to caller.')\n        raise\n    logger.debug('done')",
+    "reference_summary": "Run the specified pypyr pipeline."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    context.assert_child_key_has_value('fileWriteYaml', 'path', __name__)\n    out_path = context.get_formatted_string(context['fileWriteYaml']['path'])\n    is_payload_specified = 'payload' in context['fileWriteYaml']\n    yaml_writer = pypyr.yaml.get_yaml_parser_roundtrip_for_context()\n    logger.debug(f'opening destination file for writing: {out_path}')\n    os.makedirs(os.path.abspath(os.path.dirname(out_path)), exist_ok=True)\n    with open(out_path, 'w') as outfile:\n        if is_payload_specified:\n            payload = context['fileWriteYaml']['payload']\n            formatted_iterable = context.get_formatted_iterable(payload)\n        else:\n            formatted_iterable = context.get_formatted_iterable(context)\n        yaml_writer.dump(formatted_iterable, outfile)\n    logger.info(f'formatted context content and wrote to {out_path}')\n    logger.debug('done')",
+    "reference_summary": "Write payload out to yaml file."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    debug = context.get('debug', None)\n    if debug:\n        keys = debug.get('keys', None)\n        format = debug.get('format', False)\n        if keys:\n            logger.debug(f'Writing to output: {keys}')\n            if isinstance(keys, str):\n                payload = {keys: context[keys]}\n            else:\n                payload = {k: context[k] for k in keys}\n        else:\n            logger.debug('No keys specified. Writing entire context to output.')\n            payload = context\n        if format:\n            payload = context.get_formatted_iterable(payload)\n    else:\n        payload = context\n    logger.info(f'\\n{json.dumps(payload, indent=2, ensure_ascii=False)}')\n    logger.debug('done')",
+    "reference_summary": "Print debug info to console."
+  },
+  {
+    "func_name": "get_error_name",
+    "code_without_comments": "def get_error_name(error):\n    error_type = type(error)\n    if error_type.__module__ in ['__main__', 'builtins']:\n        return error_type.__name__\n    else:\n        return f'{error_type.__module__}.{error_type.__name__}'",
+    "reference_summary": "Return canonical error name as string."
+  },
+  {
+    "func_name": "get_module",
+    "code_without_comments": "def get_module(module_abs_import):\n    logger.debug('starting')\n    logger.debug(f'loading module {module_abs_import}')\n    try:\n        imported_module = importlib.import_module(module_abs_import)\n        logger.debug('done')\n        return imported_module\n    except ModuleNotFoundError as err:\n        msg = f\"The module doesn't exist. Looking for a file like this: {module_abs_import}\"\n        extended_msg = f\"{module_abs_import}.py should be in your working dir or it should be installed to the python path.\\nIf you have 'package.sub.mod' your current working dir should contain ./package/sub/mod.py\\nIf you specified 'mymodulename', your current working dir should contain ./mymodulename.py\\nIf the module is not in your current working dir, it must exist in your current python path - so you should have run pip install or setup.py\"\n        logger.error(msg)\n        raise PyModuleNotFoundError(extended_msg) from err",
+    "reference_summary": "Use importlib to get the module dynamically."
+  },
+  {
+    "func_name": "Context.assert_child_key_has_value",
+    "code_without_comments": "def assert_child_key_has_value(self, parent, child, caller):\n    assert parent, 'parent parameter must be specified.'\n    assert child, 'child parameter must be specified.'\n    self.assert_key_has_value(parent, caller)\n    try:\n        child_exists = child in self[parent]\n    except TypeError as err:\n        raise ContextError(f\"context['{parent}'] must be iterable and contain '{child}' for {caller}. {err}\") from err\n    if child_exists:\n        if self[parent][child] is None:\n            raise KeyInContextHasNoValueError(f\"context['{parent}']['{child}'] must have a value for {caller}.\")\n    else:\n        raise KeyNotInContextError(f\"context['{parent}']['{child}'] doesn't exist. It must exist for {caller}.\")",
+    "reference_summary": "Assert that context contains key that has child which has a value."
+  },
+  {
+    "func_name": "Context.assert_key_has_value",
+    "code_without_comments": "def assert_key_has_value(self, key, caller):\n    assert key, 'key parameter must be specified.'\n    self.assert_key_exists(key, caller)\n    if self[key] is None:\n        raise KeyInContextHasNoValueError(f\"context['{key}'] must have a value for {caller}.\")",
+    "reference_summary": "Assert that context contains key which also has a value."
+  },
+  {
+    "func_name": "Context.assert_keys_exist",
+    "code_without_comments": "def assert_keys_exist(self, caller, *keys):\n    assert keys, '*keys parameter must be specified.'\n    for key in keys:\n        self.assert_key_exists(key, caller)",
+    "reference_summary": "Assert that context contains keys."
+  },
+  {
+    "func_name": "Context.assert_keys_have_values",
+    "code_without_comments": "def assert_keys_have_values(self, caller, *keys):\n    for key in keys:\n        self.assert_key_has_value(key, caller)",
+    "reference_summary": "Check that keys list are all in context and all have values."
+  },
+  {
+    "func_name": "Context.get_formatted_iterable",
+    "code_without_comments": "def get_formatted_iterable(self, obj, memo=None):\n    if memo is None:\n        memo = {}\n    obj_id = id(obj)\n    already_done = memo.get(obj_id, None)\n    if already_done is not None:\n        return already_done\n    if isinstance(obj, str):\n        new = self.get_formatted_string(obj)\n    elif isinstance(obj, SpecialTagDirective):\n        new = obj.get_value(self)\n    elif isinstance(obj, (bytes, bytearray)):\n        new = obj\n    elif isinstance(obj, Mapping):\n        new = obj.__class__()\n        for k, v in obj.items():\n            new[self.get_formatted_string(k)] = self.get_formatted_iterable(v, memo)\n    elif isinstance(obj, (Sequence, Set)):\n        new = obj.__class__((self.get_formatted_iterable(v, memo) for v in obj))\n    else:\n        return obj\n    if new is not obj:\n        memo[obj_id] = new\n    return new",
+    "reference_summary": "Recursively loop through obj, formatting as it goes."
+  },
+  {
+    "func_name": "Context.get_formatted_string",
+    "code_without_comments": "def get_formatted_string(self, input_string):\n    if isinstance(input_string, str):\n        try:\n            return self.get_processed_string(input_string)\n        except KeyNotInContextError as err:\n            raise KeyNotInContextError(f\"Unable to format '{input_string}' because {err}\") from err\n    elif isinstance(input_string, SpecialTagDirective):\n        return input_string.get_value(self)\n    else:\n        raise TypeError(f'can only format on strings. {input_string} is a {type(input_string)} instead.')",
+    "reference_summary": "Return formatted value for input_string."
+  },
+  {
+    "func_name": "Context.get_formatted_as_type",
+    "code_without_comments": "def get_formatted_as_type(self, value, default=None, out_type=str):\n    if value is None:\n        value = default\n    if isinstance(value, SpecialTagDirective):\n        result = value.get_value(self)\n        return types.cast_to_type(result, out_type)\n    if isinstance(value, str):\n        result = self.get_formatted_string(value)\n        result_type = type(result)\n        if out_type is result_type:\n            return result\n        elif out_type is bool and result_type is str:\n            return result.lower() in ['true', '1', '1.0']\n        else:\n            return out_type(result)\n    else:\n        return out_type(value)",
+    "reference_summary": "Return formatted value for input value, returns as out_type."
+  },
+  {
+    "func_name": "Context.get_processed_string",
+    "code_without_comments": "def get_processed_string(self, input_string):\n    if isinstance(input_string, SpecialTagDirective):\n        return input_string.get_value(self)\n    else:\n        out = None\n        is_out_set = False\n        expr_count = 0\n        for expression in formatter.parse(input_string):\n            if not expression[0] and expression[1] and (not expr_count):\n                out = formatter.get_field(expression[1], None, self)[0]\n                is_out_set = True\n            expr_count += 1\n            if expr_count > 1:\n                break\n        if is_out_set and expr_count == 1:\n            return self.get_formatted_iterable(out)\n        else:\n            return input_string.format_map(self)",
+    "reference_summary": "Run token substitution on input_string against context."
+  },
+  {
+    "func_name": "Context.keys_of_type_exist",
+    "code_without_comments": "def keys_of_type_exist(self, *keys):\n    keys_exist = [(key, key in self.keys(), expected_type) for key, expected_type in keys]\n    return tuple((ContextItemInfo(key=k[0], key_in_context=k[1], expected_type=k[2], is_expected_type=isinstance(self[k[0]], k[2]) if k[1] else None, has_value=k[1] and (not self[k[0]] is None)) for k in keys_exist))",
+    "reference_summary": "Check if keys exist in context and if types are as expected."
+  },
+  {
+    "func_name": "Context.merge",
+    "code_without_comments": "def merge(self, add_me):\n\n    def merge_recurse(current, add_me):\n        \"\"\"Walk the current context tree in recursive inner function.\n\n            On 1st iteration, current = self (i.e root of context)\n            On subsequent recursive iterations, current is wherever you're at\n            in the nested context hierarchy.\n\n            Args:\n                current: dict. Destination of merge.\n                add_me: dict. Merge this to current.\n            \"\"\"\n        for k, v in add_me.items():\n            k = self.get_formatted_string(k)\n            if isinstance(v, str):\n                current[k] = self.get_formatted_string(v)\n            elif isinstance(v, (bytes, bytearray)):\n                current[k] = v\n            elif k in current:\n                if types.are_all_this_type(Mapping, current[k], v):\n                    merge_recurse(current[k], v)\n                elif types.are_all_this_type(list, current[k], v):\n                    current[k].extend(self.get_formatted_iterable(v))\n                elif types.are_all_this_type(tuple, current[k], v):\n                    current[k] = current[k] + self.get_formatted_iterable(v)\n                elif types.are_all_this_type(Set, current[k], v):\n                    current[k] = current[k] | self.get_formatted_iterable(v)\n                else:\n                    current[k] = v\n            else:\n                current[k] = self.get_formatted_iterable(v)\n    merge_recurse(self, add_me)",
+    "reference_summary": "Merge add_me into context and applies interpolation."
+  },
+  {
+    "func_name": "Context.set_defaults",
+    "code_without_comments": "def set_defaults(self, defaults):\n\n    def defaults_recurse(current, defaults):\n        \"\"\"Walk the current context tree in recursive inner function.\n\n            On 1st iteration, current = self (i.e root of context)\n            On subsequent recursive iterations, current is wherever you're at\n            in the nested context hierarchy.\n\n            Args:\n                current: dict. Destination of merge.\n                defaults: dict. Add this to current if keys don't exist\n                                already.\n\n            \"\"\"\n        for k, v in defaults.items():\n            k = self.get_formatted_string(k)\n            if k in current:\n                if types.are_all_this_type(Mapping, current[k], v):\n                    defaults_recurse(current[k], v)\n            else:\n                current[k] = self.get_formatted_iterable(v)\n    defaults_recurse(self, defaults)",
+    "reference_summary": "Set defaults in context if keys do not exist already."
+  },
+  {
+    "func_name": "FileInRewriterStep.run_step",
+    "code_without_comments": "def run_step(self, rewriter):\n    assert rewriter, 'FileRewriter instance required to run FileInRewriterStep.'\n    rewriter.files_in_to_out(in_path=self.path_in, out_path=self.path_out)",
+    "reference_summary": "Do the file in to out rewrite."
+  },
+  {
+    "func_name": "ObjectRewriterStep.run_step",
+    "code_without_comments": "def run_step(self, representer):\n    assert representer, 'ObjectRepresenter instance required to run ObjectRewriterStep.'\n    rewriter = ObjectRewriter(self.context.get_formatted_iterable, representer)\n    super().run_step(rewriter)",
+    "reference_summary": "Do the object in-out rewrite."
+  },
+  {
+    "func_name": "StreamRewriterStep.run_step",
+    "code_without_comments": "def run_step(self):\n    rewriter = StreamRewriter(self.context.iter_formatted_strings)\n    super().run_step(rewriter)",
+    "reference_summary": "Do the file in-out rewrite."
+  },
+  {
+    "func_name": "StreamReplacePairsRewriterStep.run_step",
+    "code_without_comments": "def run_step(self):\n    formatted_replacements = self.context.get_formatted_iterable(self.replace_pairs)\n    iter = StreamReplacePairsRewriterStep.iter_replace_strings(formatted_replacements)\n    rewriter = StreamRewriter(iter)\n    super().run_step(rewriter)",
+    "reference_summary": "Write in to out, replacing strings per the replace_pairs."
+  },
+  {
+    "func_name": "StreamReplacePairsRewriterStep.iter_replace_strings",
+    "code_without_comments": "def iter_replace_strings(replacements):\n\n    def function_iter_replace_strings(iterable_strings):\n        \"\"\"Yield a formatted string from iterable_strings using a generator.\n\n            Args:\n                iterable_strings: Iterable containing strings. E.g a file-like\n                                  object.\n\n            Returns:\n                Yields formatted line.\n\n            \"\"\"\n        for string in iterable_strings:\n            yield reduce(lambda s, kv: s.replace(*kv), replacements.items(), string)\n    return function_iter_replace_strings",
+    "reference_summary": "Create a function that uses replacement pairs to process a string."
+  },
+  {
+    "func_name": "run_step",
+    "code_without_comments": "def run_step(context):\n    logger.debug('started')\n    context.assert_key_has_value(key='contextSetf', caller=__name__)\n    for k, v in context['contextSetf'].items():\n        logger.debug(f'setting context {k} to value from context {v}')\n        context[context.get_formatted_iterable(k)] = context.get_formatted_iterable(v)\n    logger.info(f\"Set {len(context['contextSetf'])} context items.\")\n    logger.debug('done')",
+    "reference_summary": "Set new context keys from formatting expressions with substitutions."
+  },
+  {
+    "func_name": "cast_to_type",
+    "code_without_comments": "def cast_to_type(obj, out_type):\n    in_type = type(obj)\n    if out_type is in_type:\n        return obj\n    else:\n        return out_type(obj)",
+    "reference_summary": "Cast obj to out_type if it's not out_type already."
+  }
+]
